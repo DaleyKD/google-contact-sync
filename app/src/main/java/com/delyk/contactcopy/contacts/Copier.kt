@@ -3,6 +3,7 @@ package com.delyk.contactcopy.contacts
 import android.content.ContentResolver
 import com.delyk.contactcopy.core.Change
 import com.delyk.contactcopy.core.Field
+import com.delyk.contactcopy.core.Kind
 import com.delyk.contactcopy.core.Pairing
 import com.delyk.contactcopy.core.Plan
 import com.delyk.contactcopy.core.PlanItem
@@ -71,19 +72,37 @@ class Copier(
 
         fun save() = store.save(source, target, pairs.values.toList())
 
-        fun pair(sourceId: String, targetRawId: Long, targetId: String?, declined: List<Field> = emptyList()) {
+        /** What to remember after writing [sourceId]'s picture to a copy. */
+        fun written(sourceId: String, targetRawId: Long): Pair<String?, String?> =
+            from.getValue(sourceId).record.fields.find { it.kind == Kind.PHOTO }?.value to
+                reader.photo(targetRawId)?.let(::fingerprint)
+
+        fun pair(
+            sourceId: String,
+            targetRawId: Long,
+            targetId: String?,
+            declined: List<Field> = emptyList(),
+            photo: Pair<String?, String?> = pairs[sourceId].let { it?.photoFrom to it?.photoAs },
+        ) {
             val original = from.getValue(sourceId)
             // A copy belongs to one original: drop any older claim on it.
             pairs.values.removeAll { it.targetRawId == targetRawId }
             pairs[sourceId] = StoredPair(
                 original.sourceId, original.rawContactId, targetId, targetRawId, original.record.fields, declined,
+                photo.first, photo.second,
             )
             // Saved after every contact, so an interrupted run remembers what it has done.
             save()
         }
 
-        fun copy(sourceId: String) =
-            pair(sourceId, writer.create(from.getValue(sourceId).record.fields), targetId = null)
+        fun picture(sourceId: String) = from.getValue(sourceId).let { original ->
+            if (original.record.fields.none { it.kind == Kind.PHOTO }) null else reader.photo(original.rawContactId)
+        }
+
+        fun copy(sourceId: String) {
+            val id = writer.create(from.getValue(sourceId).record.fields, picture(sourceId))
+            pair(sourceId, id, targetId = null, photo = written(sourceId, id))
+        }
 
         fun follow(sourceId: String, targetId: String, changes: List<Change>) {
             val copy = to.getValue(targetId)
@@ -96,12 +115,21 @@ class Copier(
                     else -> change.target?.let { Change.Replace(it, change.source) } ?: Change.Add(change.source)
                 }
             }
-            if (settled.isNotEmpty()) writer.update(copy.rawContactId, settled)
+            val wrotePhoto = settled.any {
+                it is Change.Add && it.field.kind == Kind.PHOTO || it is Change.Replace && it.new.kind == Kind.PHOTO
+            }
+            if (settled.isNotEmpty()) {
+                writer.update(copy.rawContactId, settled, if (wrotePhoto) picture(sourceId) else null)
+            }
 
             val wanted = from.getValue(sourceId).record.fields
             val kept = changes.filterIsInstance<Change.Conflict>().filter { it in keep }.map { it.source }
             val declined = (pairs[sourceId]?.declined.orEmpty() + kept).filter { it in wanted }.distinct()
-            pair(sourceId, copy.rawContactId, copy.sourceId, declined)
+            if (wrotePhoto) {
+                pair(sourceId, copy.rawContactId, copy.sourceId, declined, written(sourceId, copy.rawContactId))
+            } else {
+                pair(sourceId, copy.rawContactId, copy.sourceId, declined)
+            }
         }
 
         val inPlan = mutableSetOf<String>()
@@ -167,6 +195,8 @@ class Copier(
         targetId = currentId(to, targetId, targetRawId),
         base = base,
         declined = declined,
+        photoFrom = photoFrom,
+        photoAs = photoAs,
     )
 
     private fun currentId(contacts: List<ReadContact>, accountId: String?, rawId: Long): String {

@@ -12,6 +12,8 @@ private const val DOT = " \u00B7 "
 
 fun describe(field: Field): Detail {
     if (field.kind == Kind.STAR) return Detail("Starred", "")
+    // The value is only a fingerprint of the picture.
+    if (field.kind == Kind.PHOTO) return Detail("Included", "Photo")
     val label = labelName(field)
     val kind = when (field.kind) {
         Kind.RELATION -> "Relationship"
@@ -29,7 +31,7 @@ fun describe(field: Field): Detail {
 fun describe(change: Change): Detail = when (change) {
     is Change.Add -> describe(change.field).prefixed("Add")
     is Change.Remove -> describe(change.field).prefixed("Remove")
-    is Change.Replace -> {
+    is Change.Replace -> if (change.new.kind == Kind.PHOTO) Detail("New photo", "Change${DOT}Photo") else {
         val old = describe(change.old)
         val new = describe(change.new)
         val before = if (old.value == new.value) old.caption else old.value
@@ -42,6 +44,10 @@ private fun Detail.prefixed(verb: String) =
     copy(caption = listOf(verb, caption).filter { it.isNotEmpty() }.joinToString(DOT))
 
 fun question(conflict: Change.Conflict): String {
+    if (conflict.source.kind == Kind.PHOTO) {
+        return if (conflict.target == null) "Photo: the original has one, Gmail has none"
+        else "Photo: the original and Gmail have different photos"
+    }
     val source = describe(conflict.source)
     val target = conflict.target?.let(::describe)
     // The same value under two labels differs only in the label.

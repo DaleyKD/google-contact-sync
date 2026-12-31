@@ -1,6 +1,7 @@
 package com.delyk.contactcopy.contacts
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Email
@@ -11,6 +12,7 @@ import android.provider.ContactsContract.CommonDataKinds.Nickname
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.Relation
 import android.provider.ContactsContract.CommonDataKinds.SipAddress
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -23,6 +25,8 @@ import com.delyk.contactcopy.core.Contact
 import com.delyk.contactcopy.core.Field
 import com.delyk.contactcopy.core.Kind
 import com.delyk.contactcopy.core.Record
+import java.io.FileNotFoundException
+import java.security.MessageDigest
 
 /** An account that holds contacts on this phone. */
 data class AccountRef(val name: String, val type: String)
@@ -63,7 +67,29 @@ class ContactsReader(private val resolver: ContentResolver) {
             val id = cursor.getLong(cursor.getColumnIndexOrThrow(RawContacts._ID))
             val sourceId = cursor.getString(cursor.getColumnIndexOrThrow(RawContacts.SOURCE_ID))
             val starred = cursor.getInt(cursor.getColumnIndexOrThrow(RawContacts.STARRED)) != 0
-            toContact(id, sourceId, starred, rows[id].orEmpty(), labels)
+            val own = rows[id].orEmpty()
+            // Only contacts with a picture are asked for one.
+            val picture = if (own.any { it[Data.MIMETYPE] == Photo.CONTENT_ITEM_TYPE }) photo(id) else null
+            toContact(id, sourceId, starred, own, labels, picture)
+        }
+    }
+
+    /** The contact's picture, or null if it has none. */
+    fun photo(rawContactId: Long): ByteArray? {
+        val full = Uri.withAppendedPath(
+            ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawContactId),
+            RawContacts.DisplayPhoto.CONTENT_DIRECTORY,
+        )
+        return try {
+            resolver.openAssetFileDescriptor(full, "r")?.use { file -> file.createInputStream().use { it.readBytes() } }
+        } catch (_: FileNotFoundException) {
+            // No full-size picture on this phone: the small one is all there is.
+            query(
+                Data.CONTENT_URI,
+                arrayOf(Photo.PHOTO),
+                "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
+                arrayOf("$rawContactId", Photo.CONTENT_ITEM_TYPE),
+            ) { it.getBlob(0) }.firstOrNull { it != null }
         }
     }
 
@@ -120,8 +146,12 @@ private val KNOWN_MIME_TYPES = setOf(
     Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE,
     Event.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE,
     Im.CONTENT_ITEM_TYPE, SipAddress.CONTENT_ITEM_TYPE, GOOGLE_CUSTOM_FIELD,
-    GroupMembership.CONTENT_ITEM_TYPE,
+    GroupMembership.CONTENT_ITEM_TYPE, Photo.CONTENT_ITEM_TYPE,
 )
+
+/** Stands for a picture wherever details are compared or remembered. */
+internal fun fingerprint(picture: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(picture).joinToString("") { "%02x".format(it) }
 
 /** The detail one data row holds, or null if it holds none that is copied. [labels] maps group ID to title. */
 internal fun fieldOf(row: Map<String, String>, labels: Map<String, String>): Field? {
@@ -168,6 +198,7 @@ private fun toContact(
     starred: Boolean,
     rows: List<Map<String, String>>,
     labels: Map<String, String>,
+    picture: ByteArray?,
 ): ReadContact {
     val fields = mutableListOf<Field>()
     val unsupported = mutableSetOf<String>()
@@ -180,12 +211,12 @@ private fun toContact(
             StructuredName.CONTENT_ITEM_TYPE -> displayName = column(StructuredName.DISPLAY_NAME)
             Organization.CONTENT_ITEM_TYPE -> company = column(Organization.COMPANY)
             IDENTITY -> Unit
-            // Includes photos until they are built.
             !in KNOWN_MIME_TYPES -> unsupported += mimeType
         }
         fieldOf(row, labels)?.let { fields += it }
     }
     if (starred) fields += Field(Kind.STAR, "yes")
+    picture?.let { fields += Field(Kind.PHOTO, fingerprint(it)) }
 
     val contact = Contact(
         id = sourceId ?: "local:$id",

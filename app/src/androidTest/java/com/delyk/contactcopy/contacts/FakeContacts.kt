@@ -6,10 +6,12 @@ import android.accounts.AccountManager
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
+import android.graphics.Bitmap
 import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.RawContacts
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 
 private const val TYPE = "com.delyk.contactcopy.test"
 
@@ -68,6 +70,7 @@ class FakeContacts {
                 when (value) {
                     is Int -> values.put(column, value)
                     is Long -> values.put(column, value)
+                    is ByteArray -> values.put(column, value)
                     else -> values.put(column, value.toString())
                 }
             }
@@ -89,5 +92,11 @@ class FakeContacts {
             put(ContactsContract.Groups.SYSTEM_ID, systemId)
         }
         return ContentUris.parseId(resolver.insert(ContactsContract.Groups.CONTENT_URI, values)!!)
+    }
+
+    /** A small picture of one color. */
+    fun picture(color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 }

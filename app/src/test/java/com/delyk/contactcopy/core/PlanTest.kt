@@ -118,4 +118,43 @@ class PlanTest {
             buildPlan(listOf(originals[8]), copies, pairings),
         )
     }
+
+    private fun photo(value: String) = Field(Kind.PHOTO, value)
+
+    /** The changes planned for a pair whose copy was written from photo "a" and saved as "a-saved". */
+    private fun photoChanges(source: String?, target: String?, base: String? = "a"): List<Change> {
+        fun record(id: String, value: String?) = Record(Contact(id, "Ada"), listOfNotNull(value?.let(::photo)))
+        val pairing = Pairing("s", "t", listOfNotNull(base?.let(::photo)), photoFrom = "a", photoAs = "a-saved")
+        val items = buildPlan(listOf(record("s", source)), listOf(record("t", target)), listOf(pairing)).items
+        return (items.singleOrNull() as PlanItem.Update?)?.changes.orEmpty()
+    }
+
+    @Test
+    fun `a saved copy of a photo is not a change`() {
+        assertEquals(emptyList<Change>(), photoChanges(source = "a", target = "a-saved"))
+    }
+
+    @Test
+    fun `a new photo on the original replaces the copy`() {
+        assertEquals(listOf(Change.Replace(photo("a"), photo("b"))), photoChanges(source = "b", target = "a-saved"))
+    }
+
+    @Test
+    fun `a photo removed from the original is removed from the copy`() {
+        assertEquals(listOf(Change.Remove(photo("a"))), photoChanges(source = null, target = "a-saved"))
+    }
+
+    @Test
+    fun `a different photo on the copy is left alone while the original is unchanged`() {
+        assertEquals(emptyList<Change>(), photoChanges(source = "a", target = "mine"))
+    }
+
+    @Test
+    fun `two new photos are asked about, and asked again until answered`() {
+        val asked = listOf(Change.Conflict(photo("b"), photo("mine")))
+
+        assertEquals(asked, photoChanges(source = "b", target = "mine"))
+        // Unanswered: the original's photo is remembered as seen, but was never written.
+        assertEquals(asked, photoChanges(source = "b", target = "mine", base = "b"))
+    }
 }

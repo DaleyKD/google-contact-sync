@@ -1,6 +1,8 @@
 package com.delyk.contactcopy.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,16 +27,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.delyk.contactcopy.contacts.ContactsReader
+import com.delyk.contactcopy.core.Kind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal val Section.tag: String
     get() = when (this) {
@@ -80,7 +93,7 @@ internal fun ContactCard(model: CopyViewModel, row: com.delyk.contactcopy.ui.Row
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Avatar(row.name)
+            Avatar(row.name, row.originalPhoto ?: row.copyPhoto)
             Column(Modifier.weight(1f)) {
                 Text(
                     row.name,
@@ -142,6 +155,16 @@ internal fun ContactCard(model: CopyViewModel, row: com.delyk.contactcopy.ui.Row
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 row.conflicts.forEach { conflict ->
                     Text(question(conflict), style = MaterialTheme.typography.bodySmall)
+                    if (conflict.source.kind == Kind.PHOTO) {
+                        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            listOf("Original" to row.originalPhoto, "Gmail" to row.copyPhoto).forEach { (side, id) ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Avatar(row.name, id, 96.dp)
+                                    Text(side, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
                     Option("Use the original", conflict in choices.useSource[row.id].orEmpty(), enabled) {
                         model.change(choices.settle(row.id, conflict, keepMine = false))
                     }
@@ -186,11 +209,26 @@ private val AVATAR_COLORS = listOf(
     Color(0xFF4F6F35), Color(0xFFB03A48), Color(0xFF6A4FB3), Color(0xFF8A6A00),
 )
 
-/** A colored circle with the initial. The same name always gets the same color. */
+/** The contact's picture, or a colored circle with the initial. The same name always gets the same color. */
 @Composable
-internal fun Avatar(name: String) {
+internal fun Avatar(name: String, photoOf: Long? = null, size: Dp = 44.dp) {
+    val resolver = LocalContext.current.contentResolver
+    // Loaded as the card comes into view, off the main thread.
+    val picture by produceState<ImageBitmap?>(null, photoOf) {
+        value = photoOf?.let { id ->
+            withContext(Dispatchers.IO) {
+                ContactsReader(resolver).photo(id)
+                    ?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+            }
+        }
+    }
+    val shown = picture
+    if (shown != null) {
+        Image(shown, contentDescription = null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        return
+    }
     Box(
-        Modifier.size(44.dp).background(AVATAR_COLORS[name.hashCode().mod(AVATAR_COLORS.size)], CircleShape),
+        Modifier.size(size).background(AVATAR_COLORS[name.hashCode().mod(AVATAR_COLORS.size)], CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(

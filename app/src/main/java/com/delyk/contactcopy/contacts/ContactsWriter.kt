@@ -13,6 +13,7 @@ import android.provider.ContactsContract.CommonDataKinds.Nickname
 import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.Relation
 import android.provider.ContactsContract.CommonDataKinds.SipAddress
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -32,7 +33,7 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
     private val account = arrayOf(target.name, target.type)
 
     /** Creates a contact and returns its raw contact ID. */
-    fun create(fields: List<Field>): Long {
+    fun create(fields: List<Field>, photo: ByteArray? = null): Long {
         val operations = arrayListOf(
             ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
                 .withValue(RawContacts.ACCOUNT_NAME, target.name)
@@ -46,7 +47,7 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
                 .withValues(values)
                 .build()
         }
-        fields.filter { it.kind != Kind.STAR }.forEach { insert(valuesOf(it)) }
+        fields.filter { it.kind != Kind.STAR }.forEach { insert(valuesOf(it, photo)) }
         // Google files a contact outside "My Contacts" under "Other contacts".
         myContacts()?.let { insert(membership(it)) }
 
@@ -55,7 +56,7 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
     }
 
     /** Applies changes to one contact, all or nothing. Conflicts must be settled first. */
-    fun update(rawContactId: Long, changes: List<Change>) {
+    fun update(rawContactId: Long, changes: List<Change>, photo: ByteArray? = null) {
         require(changes.none { it is Change.Conflict }) { "Unresolved conflict" }
         checkInTarget(rawContactId)
 
@@ -73,18 +74,22 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
             if (field.kind == Kind.STAR) return setStar(true)
             operations += ContentProviderOperation.newInsert(Data.CONTENT_URI)
                 .withValue(Data.RAW_CONTACT_ID, rawContactId)
-                .withValues(valuesOf(field))
+                .withValues(valuesOf(field, photo))
                 .build()
         }
 
         fun remove(field: Field) {
             if (field.kind == Kind.STAR) return setStar(false)
             // A detail that is already gone needs nothing done.
-            val row = rows.find { fieldOf(it, labels) == field } ?: return
-            rows -= row
-            operations += ContentProviderOperation
-                .newDelete(ContentUris.withAppendedId(Data.CONTENT_URI, row.getValue(Data._ID).toLong()))
-                .build()
+            // A contact shows one picture, so removing it takes every picture row.
+            val found = if (field.kind == Kind.PHOTO) rows.filter { it[Data.MIMETYPE] == Photo.CONTENT_ITEM_TYPE }
+            else listOfNotNull(rows.find { fieldOf(it, labels) == field })
+            found.forEach { row ->
+                rows -= row
+                operations += ContentProviderOperation
+                    .newDelete(ContentUris.withAppendedId(Data.CONTENT_URI, row.getValue(Data._ID).toLong()))
+                    .build()
+            }
         }
 
         for (change in changes) {
@@ -143,7 +148,7 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
     }
 
     /** The data row for a detail: the reverse of [fieldOf]. */
-    private fun valuesOf(field: Field): ContentValues {
+    private fun valuesOf(field: Field, photo: ByteArray?): ContentValues {
         if (field.kind == Kind.LABEL) return membership(labelId(field.value))
 
         val values = ContentValues()
@@ -204,7 +209,10 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
                 simple(GOOGLE_CUSTOM_FIELD, Data.DATA2)
                 values.put(Data.DATA1, field.label)
             }
-            Kind.PHOTO -> throw UnsupportedOperationException("Photos are not built yet")
+            Kind.PHOTO -> {
+                mimeType(Photo.CONTENT_ITEM_TYPE)
+                values.put(Photo.PHOTO, requireNotNull(photo) { "The picture is missing" })
+            }
             Kind.LABEL, Kind.STAR -> error("Handled separately")
         }
         return values

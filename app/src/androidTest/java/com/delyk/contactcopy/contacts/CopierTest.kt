@@ -1,6 +1,11 @@
 package com.delyk.contactcopy.contacts
 
 import android.content.ContentUris
+import android.provider.ContactsContract.Data
+import android.provider.ContactsContract.CommonDataKinds.Photo
+import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.content.ContentValues
 import android.provider.ContactsContract.CommonDataKinds.Nickname
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -223,5 +228,85 @@ class CopierTest {
 
         assertEquals(listOf("Ada"), targetNames())
         assertEquals(listOf(PlanItem.Add("s-bob")), items())
+    }
+
+    private fun addWithPhoto(account: AccountRef, color: Int?, sourceId: String? = null): Long {
+        val rows = mutableListOf<Pair<String, Map<String, Any>>>(
+            StructuredName.CONTENT_ITEM_TYPE to mapOf(StructuredName.GIVEN_NAME to "Ada"),
+        )
+        color?.let { rows += Photo.CONTENT_ITEM_TYPE to mapOf(Photo.PHOTO to fake.picture(it)) }
+        return fake.add(account, *rows.toTypedArray(), sourceId = sourceId)
+    }
+
+    /** The color in the middle of the copy's photo, or null if it has none. */
+    private fun copyColor(): Int? {
+        val copy = reader.read(fake.target).single()
+        val bytes = reader.photo(copy.rawContactId) ?: return null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val pixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+        // Saving as JPEG shifts colors slightly, so compare by the strongest channel.
+        return listOf(Color.RED, Color.GREEN, Color.BLUE).maxBy {
+            (if (it == Color.RED) Color.red(pixel) else if (it == Color.GREEN) Color.green(pixel) else Color.blue(pixel))
+        }
+    }
+
+    private fun setPhoto(rawContactId: Long, color: Int?) {
+        fake.resolver.delete(
+            Data.CONTENT_URI, "${Data.RAW_CONTACT_ID}=? AND ${Data.MIMETYPE}=?",
+            arrayOf("$rawContactId", Photo.CONTENT_ITEM_TYPE),
+        )
+        if (color == null) return
+        fake.resolver.insert(
+            Data.CONTENT_URI,
+            ContentValues().apply {
+                put(Data.RAW_CONTACT_ID, rawContactId)
+                put(Data.MIMETYPE, Photo.CONTENT_ITEM_TYPE)
+                put(Photo.PHOTO, fake.picture(color))
+            },
+        )
+    }
+
+    @Test
+    fun aPhotoIsCopiedOnce() {
+        addWithPhoto(fake.source, Color.RED, "s-ada")
+
+        run()
+
+        assertEquals(Color.RED, copyColor())
+        assertEquals(emptyList<PlanItem>(), items())
+    }
+
+    @Test
+    fun aChangedOrRemovedPhotoFollowsTheOriginal() {
+        val original = addWithPhoto(fake.source, Color.RED, "s-ada")
+        run()
+
+        setPhoto(original, Color.BLUE)
+        run()
+        assertEquals(Color.BLUE, copyColor())
+        assertEquals(emptyList<PlanItem>(), items())
+
+        setPhoto(original, null)
+        run()
+        assertEquals(null, copyColor())
+        assertEquals(emptyList<PlanItem>(), items())
+    }
+
+    @Test
+    fun aPhotoChangedInGmailStaysUntilTheOriginalChangesAndThenIsAskedAbout() {
+        val original = addWithPhoto(fake.source, Color.RED, "s-ada")
+        run()
+
+        setPhoto(reader.read(fake.target).single().rawContactId, Color.GREEN)
+        assertEquals(emptyList<PlanItem>(), items())
+
+        setPhoto(original, Color.BLUE)
+        run()
+
+        assertEquals(Color.GREEN, copyColor())
+        val asked = (items().single() as PlanItem.Update).changes.single() as Change.Conflict
+        run(Choices(useSource = mapOf("s-ada" to setOf(asked))))
+        assertEquals(Color.BLUE, copyColor())
+        assertEquals(emptyList<PlanItem>(), items())
     }
 }

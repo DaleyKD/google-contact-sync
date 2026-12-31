@@ -1,9 +1,10 @@
-# Contact copier: design for review
+# Google Contact Ferry: design
 
 Copies contacts one way, from the delyk.com account to the Gmail account, on the phone.
-The tools are installed and an empty project builds. No contact code is written yet.
+Copying, photos and the app screens are built and tested on the emulator. Not yet run on
+the phone. The daily schedule is not built.
 
-## 1. This PC (checked 2026-12-31)
+## 1. This PC (first check, 2026-12-31)
 
 | Item | Found |
 | --- | --- |
@@ -14,12 +15,16 @@ The tools are installed and an empty project builds. No contact code is written 
 
 ## 2. How it works
 
-1. You pick the source and target accounts. The app lists the accounts it finds in the
-   phone's contacts.
-2. **Preview** reads both and changes nothing. It lists: Add, Match, Update, Delete,
-   and Needs your decision.
-3. **Apply** carries out what the preview showed. It rechecks first, and if contacts
-   changed in the meantime it shows a new preview.
+The app has four tabs along the bottom:
+
+- **Home:** the two accounts, a count of what is waiting, and **Preview changes**.
+- **Changes:** one card per contact, with search, filters and **Apply**.
+- **Decisions:** doubtful matches and values that differ on the two sides.
+- **Settings:** which account to copy from and to.
+
+**Preview** reads both accounts and changes nothing. **Apply** carries out what is ticked. It
+rechecks first, and if contacts changed in the meantime it shows a new preview. Apply covers
+every ticked contact, including ones hidden by a search or filter.
 
 The app uses only the contacts permissions. It has no internet permission. Google's own
 contact sync uploads the changes to Gmail.
@@ -29,8 +34,9 @@ contact sync uploads the changes to Gmail.
   delyk.com is only ever read.
 - Existing Gmail contacts are changed only if the app created them or you saw the match
   in a preview and applied it.
-- Deletions are unticked by default. If delyk.com returns no contacts, or far fewer than
-  last time (sync off, account removed), deletions are blocked.
+- Deletions are unticked by default. If delyk.com returns no contacts, or more than 5 copies
+  and over half of them have lost their original (sync off, account removed), deletions are
+  blocked.
 - A copy you deleted in Gmail is not recreated unless you tick it.
 
 ### Avoiding duplicates
@@ -49,7 +55,9 @@ contact sync uploads the changes to Gmail.
 - Labels are created in Gmail with the same names if missing.
 - Custom fields are stored in a Google-specific form and may not survive the trip. The
   one-contact phone test checks them. The preview lists anything that can't be copied.
-- Photos are built last. Google may resize them.
+- Photos are recompressed when the phone saves them, so the app remembers what it wrote and
+  what that came from. A new photo on delyk.com replaces the copy. A photo you set in Gmail
+  stays; if the original's photo then changes, you are shown both and choose.
 - A change on delyk.com replaces the value previously copied.
 - Values, labels and stars you added in Gmail stay.
 - If you edited a copied value in Gmail and it differs from delyk.com, the preview shows
@@ -115,7 +123,6 @@ The first build also fetches Gradle 9.9.4 and the libraries. I'll ask before tha
 
 ## 7. What you need to do
 
-- Turn on Windows Hypervisor Platform (admin, then restart).
 - Before the phone test: turn on USB debugging. Samsung's Auto Blocker may block it, so
   you may need to turn that off for the install and back on afterwards.
 - Check that contact sync is on for both accounts on the phone.

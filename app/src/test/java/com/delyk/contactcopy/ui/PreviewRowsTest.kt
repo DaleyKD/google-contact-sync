@@ -206,4 +206,38 @@ class PreviewRowsTest {
             tiles(all),
         )
     }
+
+    @Test
+    fun `the menu says how many it will tick when the list is narrowed`() {
+        val all = rows(preview, Choices())
+
+        assertEquals("Select all" to "Deselect all", tickLabels(all, all))
+        // Deletions are never ticked from the menu, so they aren't counted.
+        assertEquals("Select these 1" to "Deselect these 1", tickLabels(filter(all, "ada"), all))
+    }
+
+    @Test
+    fun `a photo is named, not shown as its fingerprint`() {
+        val old = Field(Kind.PHOTO, "1f2e")
+        val new = Field(Kind.PHOTO, "9a8b")
+
+        assertEquals(Detail("Included", "Photo"), describe(new))
+        assertEquals(Detail("New photo", "Change \u00B7 Photo"), describe(Change.Replace(old, new)))
+        assertEquals("Photo: the original and Gmail have different photos", question(Change.Conflict(new, old)))
+        assertEquals("Photo: the original has one, Gmail has none", question(Change.Conflict(new, null)))
+    }
+
+    @Test
+    fun `a row knows where to find each side's picture`() {
+        val pictured = preview.copy(
+            plan = Plan(listOf(PlanItem.Add("s1"), PlanItem.Match("s2", "t2", emptyList()), PlanItem.Delete("s9", "t9"))),
+            source = listOf(read("s1", "Ada", Field(Kind.PHOTO, "a")), read("s2", "Bea")),
+            target = listOf(read("t2", "Bea", Field(Kind.PHOTO, "b")), read("t9", "Old")),
+        )
+        val all = rows(pictured, Choices()).associateBy { it.id }
+
+        assertEquals("s1".hashCode().toLong() to null, all.getValue("s1").let { it.originalPhoto to it.copyPhoto })
+        assertEquals(null to "t2".hashCode().toLong(), all.getValue("s2").let { it.originalPhoto to it.copyPhoto })
+        assertEquals(null to null, all.getValue("s9").let { it.originalPhoto to it.copyPhoto })
+    }
 }

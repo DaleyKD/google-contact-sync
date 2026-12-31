@@ -3,6 +3,7 @@ package com.delyk.contactcopy.contacts
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Nickname
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -44,6 +45,17 @@ class DemoData {
             serial++
             add(fake.source, "$first $last", "512-556-$serial", "${first.lowercase()}.${last.lowercase()}@example.com")
         }
+
+        // Pictures: a few new contacts, and one pair whose two pictures differ.
+        fun photo(color: Int) = Photo.CONTENT_ITEM_TYPE to mapOf<String, Any>(Photo.PHOTO to fake.picture(color))
+        fun pictured(account: AccountRef, name: String, color: Int) = fake.add(
+            account, StructuredName.CONTENT_ITEM_TYPE to mapOf<String, Any>(StructuredName.GIVEN_NAME to name),
+            Phone.CONTENT_ITEM_TYPE to mapOf<String, Any>(Phone.NUMBER to "512-555-0150", Phone.TYPE to Phone.TYPE_MOBILE),
+            photo(color),
+        )
+        pictured(fake.source, "Abe Picture", android.graphics.Color.rgb(230, 140, 0))
+        pictured(fake.source, "Eve Portrait", android.graphics.Color.rgb(40, 90, 200))
+        pictured(fake.target, "Eve Portrait", android.graphics.Color.rgb(40, 160, 90))
 
         // A copy whose original has since been deleted, so that there is a deletion to approve.
         add(fake.target, "Old Vendor", "737-555-0111")

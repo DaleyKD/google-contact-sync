@@ -28,6 +28,9 @@ data class Row(
     val ticked: Boolean? = null,
     val candidates: List<Candidate> = emptyList(),
     val conflicts: List<Change.Conflict> = emptyList(),
+    /** The raw contacts holding this row's pictures, where there are any. */
+    val originalPhoto: Long? = null,
+    val copyPhoto: Long? = null,
 )
 
 fun rows(preview: Preview, choices: Choices): List<Row> {
@@ -35,8 +38,13 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
     val target = preview.target.associateBy { it.record.contact.id }
     fun name(contact: ReadContact?) = contact?.record?.contact?.name.orEmpty().ifBlank { "(no name)" }
     fun details(contact: ReadContact?) =
-        contact?.record?.fields.orEmpty().filter { it.kind != Kind.NAME }.map { describe(it) }
-    fun brief(contact: ReadContact?) = (listOf(name(contact)) + details(contact).map { it.value }).joinToString(", ")
+        contact?.record?.fields.orEmpty().filter { it.kind != Kind.NAME }.sortedBy { it.kind == Kind.PHOTO }
+            .map { describe(it) }
+    fun brief(contact: ReadContact?) = (listOf(name(contact)) + contact?.record?.fields.orEmpty()
+            .filter { it.kind != Kind.NAME && it.kind != Kind.PHOTO }.map { describe(it).value }).joinToString(", ")
+
+    fun pictured(contact: ReadContact?) =
+        contact?.takeIf { c -> c.record.fields.any { it.kind == Kind.PHOTO } }?.rawContactId
 
     fun changed(section: Section, sourceId: String, changes: List<Change>) = Row(
         section,
@@ -48,7 +56,15 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
     )
 
     return preview.plan.items.map { item ->
-        when (item) {
+        val (sourceId, targetId) = when (item) {
+            is PlanItem.Add -> item.sourceId to null
+            is PlanItem.Match -> item.sourceId to item.targetId
+            is PlanItem.Update -> item.sourceId to item.targetId
+            is PlanItem.Recreate -> item.sourceId to null
+            is PlanItem.Delete -> null to item.targetId
+            is PlanItem.Decide -> item.sourceId to item.candidateIds.singleOrNull()
+        }
+        val row = when (item) {
             is PlanItem.Add -> Row(
                 Section.ADD, item.sourceId, name(source[item.sourceId]),
                 details = details(source[item.sourceId]),
@@ -74,6 +90,7 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
                 candidates = item.candidateIds.map { Candidate(it, brief(target[it])) },
             )
         }
+        row.copy(originalPhoto = pictured(source[sourceId]), copyPhoto = pictured(target[targetId]))
     }.sortedWith(compareBy<Row> { it.section }.thenBy { it.name.lowercase() })
 }
 
@@ -112,9 +129,11 @@ fun Choices.settle(sourceId: String, conflict: Change.Conflict, keepMine: Boolea
     )
 }
 
+private val TICKABLE_TOGETHER = setOf(Section.ADD, Section.MATCH, Section.UPDATE)
+
 /** Ticks or unticks additions, matches and updates. Deletions and recreations are only ever ticked one at a time. */
 fun Choices.tickAll(rows: List<Row>, ticked: Boolean): Choices {
-    val ids = rows.filter { it.section in setOf(Section.ADD, Section.MATCH, Section.UPDATE) }.map { it.id }.toSet()
+    val ids = rows.filter { it.section in TICKABLE_TOGETHER }.map { it.id }.toSet()
     return copy(skip = if (ticked) skip - ids else skip + ids)
 }
 
@@ -172,4 +191,10 @@ fun explain(section: Section, from: String, to: String): String = when (section)
     Section.UPDATE -> "The copy in $to will be updated."
     Section.MATCH -> "Already in $to, so the two will be linked, not copied twice."
     Section.ADD -> "Will be added to $to."
+}
+
+fun tickLabels(shown: List<Row>, all: List<Row>): Pair<String, String> {
+    if (shown.size == all.size) return "Select all" to "Deselect all"
+    val count = shown.count { it.section in TICKABLE_TOGETHER }
+    return "Select these $count" to "Deselect these $count"
 }

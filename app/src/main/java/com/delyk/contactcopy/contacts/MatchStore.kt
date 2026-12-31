@@ -19,6 +19,8 @@ data class StoredPair(
     val targetRawId: Long,
     val base: List<Field>,
     val declined: List<Field> = emptyList(),
+    val photoFrom: String? = null,
+    val photoAs: String? = null,
 )
 
 /** The pairs, kept in a file in the app's private storage. */
@@ -35,6 +37,8 @@ class MatchStore(private val file: File) {
                 targetRawId = pair.getLong("targetRawId"),
                 base = fields(pair.getJSONArray("base")),
                 declined = fields(pair.getJSONArray("declined")),
+                photoFrom = pair.optString("photoFrom").ifEmpty { null },
+                photoAs = pair.optString("photoAs").ifEmpty { null },
             )
         }
     }
@@ -52,6 +56,8 @@ class MatchStore(private val file: File) {
                         .put("targetRawId", pair.targetRawId)
                         .put("base", json(pair.base))
                         .put("declined", json(pair.declined))
+                        .putOpt("photoFrom", pair.photoFrom)
+                        .putOpt("photoAs", pair.photoAs)
                 },
             ),
         )

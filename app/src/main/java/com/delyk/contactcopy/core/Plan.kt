@@ -9,6 +9,9 @@ data class Pairing(
     val targetId: String,
     val base: Base = emptyList(),
     val declined: List<Field> = emptyList(),
+    /** The original's photo that was last written to the copy, and how the phone then saved it. */
+    val photoFrom: String? = null,
+    val photoAs: String? = null,
 )
 
 sealed interface PlanItem {
@@ -42,7 +45,10 @@ fun buildPlan(source: List<Record>, target: List<Record>, pairings: List<Pairing
         return detectChanges(
             base = pairing?.base.orEmpty(),
             source = sourceById.getValue(sourceId).fields,
-            target = targetById.getValue(targetId).fields,
+            target = targetById.getValue(targetId).fields.map { field ->
+                if (field.kind == Kind.PHOTO) pairing?.seenAs(field, sourceById.getValue(sourceId).fields) ?: field
+                else field
+            },
             declined = pairing?.declined.orEmpty(),
         )
     }
@@ -82,4 +88,16 @@ fun buildPlan(source: List<Record>, target: List<Record>, pairings: List<Pairing
         .map { PlanItem.Delete(it.sourceId, it.targetId) }
 
     return Plan(items + deletions)
+}
+
+/**
+ * The phone recompresses a photo it saves, so the copy never matches the original byte for byte. Returns the
+ * remembered original if the copy's photo [current] needs no attention of its own, otherwise null.
+ */
+private fun Pairing.seenAs(current: Field, source: List<Field>): Field? {
+    val remembered = base.find { it.kind == Kind.PHOTO } ?: return null
+    val stillOurCopy = current.value == photoAs
+    // Once an original has been copied, a later change to the copy's photo is the user's own.
+    val alreadyCopied = photoFrom != null && source.any { it.kind == Kind.PHOTO && it.value == photoFrom }
+    return remembered.takeIf { stillOurCopy || alreadyCopied }
 }

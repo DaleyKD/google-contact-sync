@@ -84,7 +84,8 @@ fun CopyScreen(model: CopyViewModel) {
                             Text("\u22EE", color = onBar, style = MaterialTheme.typography.titleLarge)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            listOf("Select all shown" to true, "Select none shown" to false).forEach { (title, ticked) ->
+                            val (all, none) = tickLabels(visible, changeRows(rows))
+                            listOf(all to true, none to false).forEach { (title, ticked) ->
                                 DropdownMenuItem(
                                     text = { Text(title) },
                                     onClick = {
