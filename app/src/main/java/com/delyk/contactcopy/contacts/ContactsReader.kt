@@ -52,11 +52,7 @@ class ContactsReader(private val resolver: ContentResolver) {
         val inAccount = "${RawContacts.ACCOUNT_NAME}=? AND ${RawContacts.ACCOUNT_TYPE}=?"
         val arguments = arrayOf(account.name, account.type)
         val labels = labels(inAccount, arguments)
-        val rows = query(Data.CONTENT_URI, null, inAccount, arguments) { cursor ->
-            cursor.columnNames.indices
-                .filter { cursor.getType(it) != Cursor.FIELD_TYPE_BLOB }
-                .associate { cursor.getColumnName(it) to cursor.getString(it).orEmpty() }
-        }.groupBy { it.getValue(Data.RAW_CONTACT_ID).toLong() }
+        val rows = rows(inAccount, arguments).groupBy { it.getValue(Data.RAW_CONTACT_ID).toLong() }
 
         return query(
             RawContacts.CONTENT_URI,
@@ -71,8 +67,15 @@ class ContactsReader(private val resolver: ContentResolver) {
         }
     }
 
+    internal fun rows(selection: String, arguments: Array<String>): List<Map<String, String>> =
+        query(Data.CONTENT_URI, null, selection, arguments) { cursor ->
+            cursor.columnNames.indices
+                .filter { cursor.getType(it) != Cursor.FIELD_TYPE_BLOB }
+                .associate { cursor.getColumnName(it) to cursor.getString(it).orEmpty() }
+        }
+
     /** The labels the user made, by ID. System groups such as "My Contacts" are not labels. */
-    private fun labels(selection: String, arguments: Array<String>): Map<String, String> =
+    internal fun labels(selection: String, arguments: Array<String>): Map<String, String> =
         query(
             Groups.CONTENT_URI,
             arrayOf(Groups._ID, Groups.TITLE),
@@ -96,8 +99,68 @@ class ContactsReader(private val resolver: ContentResolver) {
     private fun Cursor.text(column: String) = getString(getColumnIndexOrThrow(column)).orEmpty()
 }
 
-private const val GOOGLE_CUSTOM_FIELD = "vnd.com.google.cursor.item/contact_user_defined_field"
+internal const val GOOGLE_CUSTOM_FIELD = "vnd.com.google.cursor.item/contact_user_defined_field"
 private const val IDENTITY = "vnd.android.cursor.item/identity"
+
+internal val NAME_COLUMNS = arrayOf(
+    StructuredName.PREFIX, StructuredName.GIVEN_NAME, StructuredName.MIDDLE_NAME,
+    StructuredName.FAMILY_NAME, StructuredName.SUFFIX, StructuredName.PHONETIC_GIVEN_NAME,
+    StructuredName.PHONETIC_MIDDLE_NAME, StructuredName.PHONETIC_FAMILY_NAME,
+)
+internal val ORGANIZATION_COLUMNS = arrayOf(
+    Organization.COMPANY, Organization.TITLE, Organization.DEPARTMENT, Organization.JOB_DESCRIPTION,
+)
+internal val ADDRESS_COLUMNS = arrayOf(
+    StructuredPostal.STREET, StructuredPostal.POBOX, StructuredPostal.NEIGHBORHOOD, StructuredPostal.CITY,
+    StructuredPostal.REGION, StructuredPostal.POSTCODE, StructuredPostal.COUNTRY,
+)
+
+private val KNOWN_MIME_TYPES = setOf(
+    StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE,
+    Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE,
+    Event.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE,
+    Im.CONTENT_ITEM_TYPE, SipAddress.CONTENT_ITEM_TYPE, GOOGLE_CUSTOM_FIELD,
+    GroupMembership.CONTENT_ITEM_TYPE,
+)
+
+/** The detail one data row holds, or null if it holds none that is copied. [labels] maps group ID to title. */
+internal fun fieldOf(row: Map<String, String>, labels: Map<String, String>): Field? {
+    fun column(name: String) = row[name].orEmpty()
+
+    fun field(kind: Kind, vararg columns: String, label: String = ""): Field? {
+        val parts = columns.map(::column)
+        return if (parts.all { it.isBlank() }) null else Field(kind, parts.joinToString(SEPARATOR.toString()), label)
+    }
+
+    // Every kind of row keeps its type in data2, with the text of a custom type in data3.
+    fun typeLabel() = when (val type = column(Data.DATA2)) {
+        "0" -> column(Data.DATA3)
+        "" -> ""
+        else -> "#$type"
+    }
+
+    return when (column(Data.MIMETYPE)) {
+        StructuredName.CONTENT_ITEM_TYPE -> field(Kind.NAME, *NAME_COLUMNS)
+        Phone.CONTENT_ITEM_TYPE -> field(Kind.PHONE, Phone.NUMBER, label = typeLabel())
+        Email.CONTENT_ITEM_TYPE -> field(Kind.EMAIL, Email.ADDRESS, label = typeLabel())
+        Nickname.CONTENT_ITEM_TYPE -> field(Kind.NICKNAME, Nickname.NAME)
+        Note.CONTENT_ITEM_TYPE -> field(Kind.NOTE, Note.NOTE)
+        Website.CONTENT_ITEM_TYPE -> field(Kind.WEBSITE, Website.URL, label = typeLabel())
+        Relation.CONTENT_ITEM_TYPE -> field(Kind.RELATION, Relation.NAME, label = typeLabel())
+        Event.CONTENT_ITEM_TYPE -> field(Kind.EVENT, Event.START_DATE, label = typeLabel())
+        Organization.CONTENT_ITEM_TYPE -> field(Kind.ORGANIZATION, *ORGANIZATION_COLUMNS, label = typeLabel())
+        StructuredPostal.CONTENT_ITEM_TYPE ->
+            field(Kind.ADDRESS, *ADDRESS_COLUMNS, label = typeLabel())
+                ?: field(Kind.ADDRESS, StructuredPostal.FORMATTED_ADDRESS, label = typeLabel())
+        Im.CONTENT_ITEM_TYPE ->
+            field(Kind.CHAT, Im.DATA, label = "#${column(Im.PROTOCOL)}/${column(Im.CUSTOM_PROTOCOL)}")
+        SipAddress.CONTENT_ITEM_TYPE -> field(Kind.CHAT, SipAddress.SIP_ADDRESS, label = "sip")
+        GOOGLE_CUSTOM_FIELD -> field(Kind.CUSTOM, Data.DATA2, label = column(Data.DATA1))
+        GroupMembership.CONTENT_ITEM_TYPE ->
+            labels[column(GroupMembership.GROUP_ROW_ID)]?.let { Field(Kind.LABEL, it) }
+        else -> null
+    }
+}
 
 private fun toContact(
     id: Long,
@@ -113,62 +176,14 @@ private fun toContact(
 
     for (row in rows) {
         fun column(name: String) = row[name].orEmpty()
-
-        fun add(kind: Kind, vararg columns: String, label: String = "") {
-            val parts = columns.map(::column)
-            if (parts.any { it.isNotBlank() }) fields += Field(kind, parts.joinToString(SEPARATOR.toString()), label)
-        }
-
-        // Every kind of row keeps its type in data2, with the text of a custom type in data3.
-        fun typeLabel() = when (val type = column(Data.DATA2)) {
-            "0" -> column(Data.DATA3)
-            "" -> ""
-            else -> "#$type"
-        }
-
         when (val mimeType = column(Data.MIMETYPE)) {
-            StructuredName.CONTENT_ITEM_TYPE -> {
-                displayName = column(StructuredName.DISPLAY_NAME)
-                add(
-                    Kind.NAME,
-                    StructuredName.PREFIX, StructuredName.GIVEN_NAME, StructuredName.MIDDLE_NAME,
-                    StructuredName.FAMILY_NAME, StructuredName.SUFFIX, StructuredName.PHONETIC_GIVEN_NAME,
-                    StructuredName.PHONETIC_MIDDLE_NAME, StructuredName.PHONETIC_FAMILY_NAME,
-                )
-            }
-            Phone.CONTENT_ITEM_TYPE -> add(Kind.PHONE, Phone.NUMBER, label = typeLabel())
-            Email.CONTENT_ITEM_TYPE -> add(Kind.EMAIL, Email.ADDRESS, label = typeLabel())
-            Nickname.CONTENT_ITEM_TYPE -> add(Kind.NICKNAME, Nickname.NAME)
-            Note.CONTENT_ITEM_TYPE -> add(Kind.NOTE, Note.NOTE)
-            Website.CONTENT_ITEM_TYPE -> add(Kind.WEBSITE, Website.URL, label = typeLabel())
-            Relation.CONTENT_ITEM_TYPE -> add(Kind.RELATION, Relation.NAME, label = typeLabel())
-            Event.CONTENT_ITEM_TYPE -> add(Kind.EVENT, Event.START_DATE, label = typeLabel())
-            Organization.CONTENT_ITEM_TYPE -> {
-                company = column(Organization.COMPANY)
-                add(
-                    Kind.ORGANIZATION,
-                    Organization.COMPANY, Organization.TITLE, Organization.DEPARTMENT, Organization.JOB_DESCRIPTION,
-                    label = typeLabel(),
-                )
-            }
-            StructuredPostal.CONTENT_ITEM_TYPE -> {
-                val parts = arrayOf(
-                    StructuredPostal.STREET, StructuredPostal.POBOX, StructuredPostal.NEIGHBORHOOD,
-                    StructuredPostal.CITY, StructuredPostal.REGION, StructuredPostal.POSTCODE, StructuredPostal.COUNTRY,
-                )
-                if (parts.any { column(it).isNotBlank() }) add(Kind.ADDRESS, *parts, label = typeLabel())
-                else add(Kind.ADDRESS, StructuredPostal.FORMATTED_ADDRESS, label = typeLabel())
-            }
-            Im.CONTENT_ITEM_TYPE ->
-                add(Kind.CHAT, Im.DATA, label = "#${column(Im.PROTOCOL)}/${column(Im.CUSTOM_PROTOCOL)}")
-            SipAddress.CONTENT_ITEM_TYPE -> add(Kind.CHAT, SipAddress.SIP_ADDRESS, label = "sip")
-            GOOGLE_CUSTOM_FIELD -> add(Kind.CUSTOM, Data.DATA2, label = column(Data.DATA1))
-            GroupMembership.CONTENT_ITEM_TYPE ->
-                labels[column(GroupMembership.GROUP_ROW_ID)]?.let { fields += Field(Kind.LABEL, it) }
+            StructuredName.CONTENT_ITEM_TYPE -> displayName = column(StructuredName.DISPLAY_NAME)
+            Organization.CONTENT_ITEM_TYPE -> company = column(Organization.COMPANY)
             IDENTITY -> Unit
             // Includes photos until they are built.
-            else -> unsupported += mimeType
+            !in KNOWN_MIME_TYPES -> unsupported += mimeType
         }
+        fieldOf(row, labels)?.let { fields += it }
     }
     if (starred) fields += Field(Kind.STAR, "yes")
 
