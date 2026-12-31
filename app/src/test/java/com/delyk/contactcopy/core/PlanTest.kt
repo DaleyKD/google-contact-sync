@@ -105,4 +105,17 @@ class PlanTest {
         assertTrue(buildPlan(originals.take(4), copies, pairings).deletionsBlocked)
         assertFalse(buildPlan(originals.take(5), copies, pairings).deletionsBlocked)
     }
+
+    @Test
+    fun `contacts already removed from both accounts do not block deletions`() {
+        val originals = (1..10).map { person("s$it", "Person $it") }
+        val pairings = (1..10).map { paired(originals[it - 1], "t$it") }
+        // Eight are gone from both sides; one of the other two has only lost its original.
+        val copies = listOf(person("t9", "Person 9"), person("t10", "Person 10"))
+
+        assertEquals(
+            Plan(listOf(Delete("s10", "t10"))),
+            buildPlan(listOf(originals[8]), copies, pairings),
+        )
+    }
 }

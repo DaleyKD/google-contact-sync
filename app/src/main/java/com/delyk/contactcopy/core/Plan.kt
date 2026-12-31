@@ -61,10 +61,12 @@ fun buildPlan(source: List<Record>, target: List<Record>, pairings: List<Pairing
         }
     }
 
-    val orphaned = pairings.filterNot { it.sourceId in sourceById }
+    // A pair whose copy is gone has nothing left to delete, so it doesn't count either way.
+    val withCopy = pairings.filter { it.targetId in targetById }
+    val orphaned = withCopy.filterNot { it.sourceId in sourceById }
     // Losing this much at once looks like sync being off or an account removed, not real deletions.
     val blocked = orphaned.isNotEmpty() &&
-        (source.isEmpty() || orphaned.size > 5 && orphaned.size * 2 > pairings.size)
+        (source.isEmpty() || orphaned.size > 5 && orphaned.size * 2 > withCopy.size)
     if (blocked) return Plan(items, deletionsBlocked = true)
 
     // A copy that another original matches, or might match, is not up for deletion.
@@ -76,7 +78,7 @@ fun buildPlan(source: List<Record>, target: List<Record>, pairings: List<Pairing
         }
     }.toSet()
     val deletions = orphaned
-        .filter { it.targetId in targetById && it.targetId !in spokenFor }
+        .filter { it.targetId !in spokenFor }
         .map { PlanItem.Delete(it.sourceId, it.targetId) }
 
     return Plan(items + deletions)
