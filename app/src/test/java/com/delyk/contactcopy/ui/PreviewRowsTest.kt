@@ -1,0 +1,209 @@
+package com.delyk.contactcopy.ui
+
+import com.delyk.contactcopy.contacts.Choices
+import com.delyk.contactcopy.contacts.Preview
+import com.delyk.contactcopy.contacts.ReadContact
+import com.delyk.contactcopy.core.Change
+import com.delyk.contactcopy.core.Contact
+import com.delyk.contactcopy.core.Field
+import com.delyk.contactcopy.core.Kind
+import com.delyk.contactcopy.core.Plan
+import com.delyk.contactcopy.core.PlanItem
+import com.delyk.contactcopy.core.Record
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class PreviewRowsTest {
+    private fun read(id: String, name: String, vararg fields: Field) =
+        ReadContact(id.hashCode().toLong(), id, Record(Contact(id, name), fields.toList()))
+
+    private val ace = Field(Kind.NICKNAME, "Ace")
+    private val addie = Field(Kind.NICKNAME, "Addie")
+    private val conflict = Change.Conflict(ace, addie)
+
+    private val preview = Preview(
+        Plan(
+            listOf(
+                PlanItem.Add("s1"),
+                PlanItem.Update("s2", "t2", listOf(Change.Add(Field(Kind.PHONE, "512-555-0101", "#2")), conflict)),
+                PlanItem.Delete("s9", "t9"),
+                PlanItem.Decide("s3", listOf("t3")),
+            ),
+        ),
+        source = listOf(
+            read("s1", "Ada", Field(Kind.EMAIL, "ada@example.com", "#2"), Field(Kind.RELATION, "Bob", "#14")),
+            read("s2", "Bea"),
+            read("s3", ""),
+        ),
+        target = listOf(read("t2", "Bea"), read("t3", "Cy", Field(Kind.PHONE, "737-555-0199", "Cabin")), read("t9", "Old")),
+    )
+
+    private fun row(section: Section, choices: Choices = Choices()) =
+        rows(preview, choices).single { it.section == section }
+
+    @Test
+    fun `rows that need the user come first`() {
+        assertEquals(
+            listOf(Section.DECIDE, Section.DELETE, Section.UPDATE, Section.ADD),
+            rows(preview, Choices()).map { it.section },
+        )
+    }
+
+    @Test
+    fun `details show the value with a capitalized label, as Google Contacts does`() {
+        assertEquals(
+            listOf(Detail("ada@example.com", "Email \u00B7 Work"), Detail("Bob", "Relationship \u00B7 Spouse")),
+            row(Section.ADD).details,
+        )
+        assertEquals(listOf(Detail("512-555-0101", "Add \u00B7 Phone \u00B7 Mobile")), row(Section.UPDATE).details)
+        assertEquals(listOf(conflict), row(Section.UPDATE).conflicts)
+    }
+
+    @Test
+    fun `dates, stars and replaced values read naturally`() {
+        assertEquals(Detail("1990-05-01", "Birthday"), describe(Field(Kind.EVENT, "1990-05-01", "#3")))
+        assertEquals(Detail("Starred", ""), describe(Field(Kind.STAR, "1")))
+        assertEquals(Detail("Ace", "Change \u00B7 Nickname \u00B7 was Addie"), describe(Change.Replace(addie, ace)))
+        assertEquals("Nickname: the original has Ace, Gmail has Addie", question(conflict))
+    }
+
+    @Test
+    fun `a doubtful match shows who it might be`() {
+        val decide = row(Section.DECIDE)
+
+        assertEquals("(no name)", decide.name)
+        assertEquals(listOf(Candidate("t3", "Cy, 737-555-0199")), decide.candidates)
+    }
+
+    @Test
+    fun `a deletion says what happened and what ticking does`() {
+        assertEquals(
+            "No longer in work@x. Tick to delete the copy in home@x, or leave it unticked to keep it.",
+            explain(Section.DELETE, "work@x", "home@x"),
+        )
+        assertEquals(
+            "You deleted this copy from home@x. Tick to copy it from work@x again.",
+            explain(Section.RECREATE, "work@x", "home@x"),
+        )
+    }
+
+    @Test
+    fun `additions start ticked and deletions do not`() {
+        assertEquals(true, row(Section.ADD).ticked)
+        assertEquals("Old", row(Section.DELETE).name)
+        assertEquals(false, row(Section.DELETE).ticked)
+    }
+
+    @Test
+    fun `ticking changes the right choice`() {
+        val unticked = Choices().toggle(row(Section.ADD))
+        val approved = Choices().toggle(row(Section.DELETE))
+
+        assertEquals(Choices(skip = setOf("s1")), unticked)
+        assertEquals(Choices(delete = setOf("s9")), approved)
+        assertEquals(Choices(), unticked.toggle(row(Section.ADD, unticked)))
+    }
+
+    @Test
+    fun `select none and select all never approve deletions`() {
+        val all = rows(preview, Choices())
+        val none = Choices(delete = setOf("s9")).tickAll(all, false)
+
+        assertEquals(Choices(skip = setOf("s1", "s2"), delete = setOf("s9")), none)
+        assertEquals(Choices(delete = setOf("s9")), none.tickAll(all, true))
+    }
+
+    @Test
+    fun `a conflict has one answer at a time`() {
+        val mine = Choices().settle("s2", conflict, keepMine = true)
+        val theirs = mine.settle("s2", conflict, keepMine = false)
+
+        assertEquals(setOf(conflict), mine.keepMine["s2"])
+        assertEquals(setOf(conflict), theirs.useSource["s2"])
+        assertEquals(emptySet<Change.Conflict>(), theirs.keepMine["s2"])
+    }
+
+    @Test
+    fun `the count covers only what will be acted on`() {
+        fun count(choices: Choices) = pendingCount(rows(preview, choices), choices)
+
+        assertEquals(2, count(Choices()))
+        assertEquals(4, count(Choices(delete = setOf("s9")).decide("s3", null)))
+        assertEquals(2, count(Choices().decide("s3", "t3").undecide("s3")))
+    }
+
+    @Test
+    fun `a match says which Gmail contact it goes with`() {
+        val matching = preview.copy(plan = Plan(listOf(PlanItem.Match("s1", "t3", emptyList()))))
+
+        assertEquals(
+            listOf(Detail("Cy, 737-555-0199", "Matching Gmail contact")),
+            rows(matching, Choices()).single().details,
+        )
+    }
+
+    @Test
+    fun `a collapsed row shows a short summary`() {
+        fun row(vararg values: String) =
+            Row(Section.ADD, "s1", "Ada", values.map { Detail(it, "Phone") }, ticked = true)
+
+        assertEquals("", summary(row()))
+        assertEquals("1", summary(row("1")))
+        assertEquals("1  +2 more", summary(row("1", "2", "3")))
+        assertEquals("Needs your choice", summary(row().copy(conflicts = listOf(conflict))))
+        assertEquals("Matches Cy  +1 more", summary(row("Cy", "2").copy(section = Section.MATCH)))
+    }
+
+    @Test
+    fun `the apply button says what it will do`() {
+        assertEquals("Nothing selected", applyLabel(0))
+        assertEquals("Apply 1 change", applyLabel(1))
+        assertEquals("Apply 3 changes", applyLabel(3))
+    }
+
+    @Test
+    fun `the home screen counts each heading that has rows`() {
+        assertEquals(
+            listOf(Section.DECIDE to 1, Section.DELETE to 1, Section.UPDATE to 1, Section.ADD to 1),
+            counts(rows(preview, Choices())),
+        )
+        assertEquals(emptyList<Pair<Section, Int>>(), counts(emptyList()))
+    }
+
+    @Test
+    fun `doubtful matches and conflicts go to the decisions tab`() {
+        val all = rows(preview, Choices())
+
+        assertEquals(listOf("s3", "s2"), decisionRows(all).map { it.id })
+        assertEquals(listOf("s9", "s1"), changeRows(all).map { it.id })
+    }
+
+    @Test
+    fun `the decisions badge counts what is still unanswered`() {
+        fun left(choices: Choices) = unanswered(rows(preview, choices), choices)
+
+        assertEquals(2, left(Choices()))
+        assertEquals(1, left(Choices().decide("s3", null)))
+        assertEquals(0, left(Choices().decide("s3", null).settle("s2", conflict, keepMine = true)))
+    }
+
+    @Test
+    fun `search looks at names and details, and a heading can be picked`() {
+        val all = rows(preview, Choices())
+
+        assertEquals(listOf("s1"), filter(all, " ADA ").map { it.id })
+        assertEquals(listOf("s2"), filter(all, "555-0101").map { it.id })
+        assertEquals(listOf("s9"), filter(all, "", Section.DELETE).map { it.id })
+        assertEquals(all, filter(all, ""))
+    }
+
+    @Test
+    fun `home tiles agree with what the tabs list`() {
+        val all = rows(preview, Choices())
+
+        assertEquals(
+            listOf(Section.DECIDE to 2, Section.DELETE to 1, Section.ADD to 1),
+            tiles(all),
+        )
+    }
+}

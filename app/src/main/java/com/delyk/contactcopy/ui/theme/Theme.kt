@@ -1,58 +1,44 @@
 package com.delyk.contactcopy.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val LightColors = lightColorScheme(
+    primary = Teal,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFC4EEF2),
+    onPrimaryContainer = Color(0xFF002023),
+    secondary = Navy,
+    secondaryContainer = Color(0xFFCDE8EC),
+    onSecondaryContainer = Color(0xFF05282C),
+    tertiary = Coral,
+    background = Color(0xFFF6FAFA),
+    surface = Color(0xFFF6FAFA),
+    surfaceContainer = Color(0xFFEAF2F3),
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE3EDEE),
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+private val DarkColors = darkColorScheme(
+    primary = TealLight,
+    onPrimary = Color(0xFF00363C),
+    primaryContainer = Color(0xFF004F57),
+    onPrimaryContainer = Color(0xFFC4EEF2),
+    secondary = NavyLight,
+    secondaryContainer = Color(0xFF1F4A50),
+    onSecondaryContainer = Color(0xFFCDE8EC),
+    tertiary = CoralLight,
 )
 
 @Composable
-fun ContactCopierTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
+fun ContactCopierTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = Typography,
-        content = content
+        content = content,
     )
 }

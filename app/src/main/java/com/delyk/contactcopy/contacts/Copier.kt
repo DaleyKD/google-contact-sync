@@ -14,6 +14,8 @@ data class Preview(val plan: Plan, val source: List<ReadContact>, val target: Li
 
 /** The user's ticks. Anything not mentioned is left alone. Contacts are named by their source ID. */
 data class Choices(
+    /** Additions, matches and updates the user unticked. */
+    val skip: Set<String> = emptySet(),
     val delete: Set<String> = emptySet(),
     val recreate: Set<String> = emptySet(),
     /** For a doubtful match: the target contact it is, or null to copy it as new. */
@@ -104,6 +106,16 @@ class Copier(
 
         val inPlan = mutableSetOf<String>()
         for (item in now.plan.items) {
+            val skipped = when (item) {
+                is PlanItem.Add -> item.sourceId
+                is PlanItem.Match -> item.sourceId
+                is PlanItem.Update -> item.sourceId
+                else -> null
+            }?.takeIf { it in choices.skip }
+            if (skipped != null) {
+                inPlan += skipped
+                continue
+            }
             when (item) {
                 is PlanItem.Add -> copy(item.sourceId.also(inPlan::add))
                 is PlanItem.Match -> follow(item.sourceId.also(inPlan::add), item.targetId, item.changes)

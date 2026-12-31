@@ -1,0 +1,156 @@
+package com.delyk.contactcopy.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.delyk.contactcopy.R
+
+internal enum class Tab(val title: String, val icon: Int) {
+    HOME("Home", R.drawable.ic_home),
+    CHANGES("Changes", R.drawable.ic_changes),
+    DECISIONS("Decisions", R.drawable.ic_decisions),
+    SETTINGS("Settings", R.drawable.ic_settings),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CopyScreen(model: CopyViewModel) {
+    val state = model.state
+    // Worked out once per preview and choice, not on every redraw: there can be hundreds of rows.
+    val rows = remember(state.preview, state.choices) { state.preview?.let { rows(it, state.choices) }.orEmpty() }
+    val ready = !state.busy && state.source != null && state.target != null && state.source != state.target
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val visible = filter(changeRows(rows), query, section?.takeIf { s -> changeRows(rows).any { it.section == s } })
+
+    // Back returns to Home before it leaves the app.
+    BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
+
+    fun preview() {
+        section = null
+        query = ""
+        tab = Tab.CHANGES
+        model.preview()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (tab == Tab.HOME) stringResource(R.string.app_name) else tab.title) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+                actions = {
+                    val onBar = MaterialTheme.colorScheme.onPrimary
+                    if ((tab == Tab.CHANGES || tab == Tab.DECISIONS) && state.preview != null) {
+                        TextButton(onClick = model::preview, enabled = ready) { Text("Refresh", color = onBar) }
+                    }
+                    if (tab == Tab.CHANGES && visible.isNotEmpty()) {
+                        TextButton(onClick = { menuOpen = true }) {
+                            Text("\u22EE", color = onBar, style = MaterialTheme.typography.titleLarge)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            listOf("Select all shown" to true, "Select none shown" to false).forEach { (title, ticked) ->
+                                DropdownMenuItem(
+                                    text = { Text(title) },
+                                    onClick = {
+                                        menuOpen = false
+                                        model.change(state.choices.tickAll(visible, ticked))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Column {
+                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if ((tab == Tab.CHANGES || tab == Tab.DECISIONS) && rows.isNotEmpty()) {
+                    val count = pendingCount(rows, state.choices)
+                    BigButton(applyLabel(count), ready && count > 0, model::apply)
+                }
+                NavigationBar {
+                    Tab.entries.forEach { item ->
+                        val badge = when (item) {
+                            Tab.CHANGES -> changeRows(rows).size
+                            Tab.DECISIONS -> unanswered(rows, state.choices)
+                            else -> 0
+                        }
+                        NavigationBarItem(
+                            selected = tab == item,
+                            onClick = { tab = item },
+                            icon = {
+                                BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
+                                    Icon(painterResource(item.icon), contentDescription = null, Modifier.size(24.dp))
+                                }
+                            },
+                            label = { Text(item.title) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            state.message?.let { message -> item(key = "message") { Banner(message) } }
+            when (tab) {
+                Tab.HOME -> home(
+                    state, rows, ready,
+                    onSettings = { tab = Tab.SETTINGS },
+                    onOpen = { picked ->
+                        section = picked.takeIf { it != Section.DECIDE }
+                        query = ""
+                        tab = if (picked == Section.DECIDE) Tab.DECISIONS else Tab.CHANGES
+                    },
+                    onPreview = ::preview,
+                )
+                Tab.CHANGES -> changes(
+                    model, changeRows(rows), visible, query, section, ready,
+                    onQuery = { query = it },
+                    onSection = { section = it },
+                )
+                Tab.DECISIONS -> decisions(model, decisionRows(rows), ready)
+                Tab.SETTINGS -> item(key = "settings") { Settings(model) }
+            }
+        }
+    }
+}

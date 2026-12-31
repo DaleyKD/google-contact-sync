@@ -213,4 +213,15 @@ class CopierTest {
 
         assertThrows(Exception::class.java) { MatchStore(file).load(fake.source, fake.target) }
     }
+
+    @Test
+    fun anUntickedContactIsLeftForNextTime() {
+        add(fake.source, "Ada", sourceId = "s-ada")
+        add(fake.source, "Bob", sourceId = "s-bob")
+
+        run(Choices(skip = setOf("s-bob")))
+
+        assertEquals(listOf("Ada"), targetNames())
+        assertEquals(listOf(PlanItem.Add("s-bob")), items())
+    }
 }

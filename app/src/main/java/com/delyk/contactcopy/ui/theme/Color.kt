@@ -2,10 +2,10 @@ package com.delyk.contactcopy.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+// Deep sea teal with a coral accent.
+val Teal = Color(0xFF00606A)
+val TealLight = Color(0xFF7FD4DE)
+val Coral = Color(0xFFB4472E)
+val CoralLight = Color(0xFFFFB4A1)
+val Navy = Color(0xFF3D5A80)
+val NavyLight = Color(0xFFB0C8F0)
