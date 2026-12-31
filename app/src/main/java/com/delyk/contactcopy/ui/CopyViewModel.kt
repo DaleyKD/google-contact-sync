@@ -33,6 +33,10 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     var state by mutableStateOf(ScreenState())
         private set
 
+    /** How far an apply has got, or null when none is writing. */
+    var progress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
     private val resolver = application.contentResolver
     private val store = MatchStore(File(application.filesDir, "matches.json"))
     private val settings = application.getSharedPreferences("accounts", Context.MODE_PRIVATE)
@@ -58,7 +62,12 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     fun apply() = work {
         val preview = checkNotNull(state.preview)
         val copier = copier()
-        when (val result = copier.apply(preview, state.choices)) {
+        val result = try {
+            copier.apply(preview, state.choices) { done, total -> progress = done to total }
+        } finally {
+            progress = null
+        }
+        when (result) {
             // Show what is left, so that a second run is visibly empty.
             ApplyResult.Done -> state.copy(preview = copier.preview(), choices = Choices(), message = "Applied.")
             is ApplyResult.Stale -> state.copy(

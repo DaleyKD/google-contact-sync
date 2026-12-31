@@ -24,12 +24,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,13 @@ fun CopyScreen(model: CopyViewModel) {
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     val visible = filter(changeRows(rows), query, section?.takeIf { s -> changeRows(rows).any { it.section == s } })
+
+    // The screen stays on while contacts are being read or written.
+    val view = LocalView.current
+    DisposableEffect(state.busy) {
+        view.keepScreenOn = state.busy
+        onDispose { view.keepScreenOn = false }
+    }
 
     // Back returns to Home before it leaves the app.
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
@@ -101,10 +110,19 @@ fun CopyScreen(model: CopyViewModel) {
         },
         bottomBar = {
             Column {
-                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                val progress = model.progress
+                if (progress != null && progress.second > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.first.toFloat() / progress.second },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (state.busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
                 if ((tab == Tab.CHANGES || tab == Tab.DECISIONS) && rows.isNotEmpty()) {
                     val count = pendingCount(rows, state.choices)
-                    BigButton(applyLabel(count), ready && count > 0, model::apply)
+                    val label = progress?.let { "Applying ${it.first} of ${it.second}" } ?: applyLabel(count)
+                    BigButton(label, ready && count > 0, model::apply)
                 }
                 NavigationBar {
                     Tab.entries.forEach { item ->

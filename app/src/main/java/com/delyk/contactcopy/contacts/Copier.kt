@@ -56,7 +56,11 @@ class Copier(
         return Preview(buildPlan(from.map { it.record }, to.map { it.record }, pairings), from, to)
     }
 
-    fun apply(preview: Preview, choices: Choices = Choices()): ApplyResult {
+    fun apply(
+        preview: Preview,
+        choices: Choices = Choices(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): ApplyResult {
         val now = preview()
         if (now != preview) return ApplyResult.Stale(now)
 
@@ -132,6 +136,25 @@ class Copier(
             }
         }
 
+        // What will actually be acted on, so that the count can be shown as it goes.
+        val total = now.plan.items.count { item ->
+            when (item) {
+                is PlanItem.Add -> item.sourceId !in choices.skip
+                is PlanItem.Match -> item.sourceId !in choices.skip
+                // Nothing but unanswered differences: nothing to write.
+                is PlanItem.Update -> item.sourceId !in choices.skip && (
+                    item.changes.any { it !is Change.Conflict } ||
+                        item.sourceId in choices.useSource || item.sourceId in choices.keepMine
+                    )
+                is PlanItem.Recreate -> item.sourceId in choices.recreate
+                is PlanItem.Decide -> item.sourceId in choices.decisions
+                is PlanItem.Delete -> item.sourceId in choices.delete
+            }
+        }
+        var done = 0
+        onProgress(done, total)
+        fun finished() = onProgress(++done, total)
+
         val inPlan = mutableSetOf<String>()
         for (item in now.plan.items) {
             val skipped = when (item) {
@@ -145,12 +168,27 @@ class Copier(
                 continue
             }
             when (item) {
-                is PlanItem.Add -> copy(item.sourceId.also(inPlan::add))
-                is PlanItem.Match -> follow(item.sourceId.also(inPlan::add), item.targetId, item.changes)
-                is PlanItem.Update -> follow(item.sourceId.also(inPlan::add), item.targetId, item.changes)
+                is PlanItem.Add -> {
+                    copy(item.sourceId.also(inPlan::add))
+                    finished()
+                }
+                is PlanItem.Match -> {
+                    follow(item.sourceId.also(inPlan::add), item.targetId, item.changes)
+                    finished()
+                }
+                is PlanItem.Update -> {
+                    follow(item.sourceId.also(inPlan::add), item.targetId, item.changes)
+                    // An update left with only unanswered differences was not counted.
+                    if ((item.changes.any { it !is Change.Conflict } ||
+                            item.sourceId in choices.useSource || item.sourceId in choices.keepMine)
+                    ) finished()
+                }
                 is PlanItem.Recreate -> {
                     inPlan += item.sourceId
-                    if (item.sourceId in choices.recreate) copy(item.sourceId)
+                    if (item.sourceId in choices.recreate) {
+                        copy(item.sourceId)
+                        finished()
+                    }
                 }
                 is PlanItem.Decide -> {
                     inPlan += item.sourceId
@@ -165,12 +203,14 @@ class Copier(
                         )
                         follow(item.sourceId, chosen, changes)
                     }
+                    finished()
                 }
                 is PlanItem.Delete -> {
                     if (item.sourceId !in choices.delete) continue
                     writer.delete(to.getValue(item.targetId).rawContactId)
                     pairs -= item.sourceId
                     save()
+                    finished()
                 }
             }
         }

@@ -309,4 +309,16 @@ class CopierTest {
         assertEquals(Color.BLUE, copyColor())
         assertEquals(emptyList<PlanItem>(), items())
     }
+
+    @Test
+    fun progressIsCountedOnlyOverWhatWillBeDone() {
+        add(fake.source, "Ada", sourceId = "s-ada")
+        add(fake.source, "Bob", sourceId = "s-bob")
+        add(fake.source, "Cy", sourceId = "s-cy")
+        val seen = mutableListOf<Pair<Int, Int>>()
+
+        copier.apply(copier.preview(), Choices(skip = setOf("s-bob"))) { done, total -> seen += done to total }
+
+        assertEquals(listOf(0 to 2, 1 to 2, 2 to 2), seen)
+    }
 }
