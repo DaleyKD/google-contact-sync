@@ -94,7 +94,7 @@ private class Keys(contact: Contact) {
 }
 
 /** Digits only, without the North American country code. */
-private fun phoneKey(phone: String): String {
+internal fun phoneKey(phone: String): String {
     val digits = phone.filter { it.isDigit() }
     return if (digits.length == 11 && digits.startsWith("1")) digits.drop(1) else digits
 }
