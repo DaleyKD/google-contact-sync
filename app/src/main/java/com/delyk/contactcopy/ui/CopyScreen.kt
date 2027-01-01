@@ -49,7 +49,9 @@ internal enum class Tab(val title: String, val icon: Int) {
 fun CopyScreen(model: CopyViewModel) {
     val state = model.state
     // Worked out once per preview and choice, not on every redraw: there can be hundreds of rows.
-    val rows = remember(state.preview, state.choices) { state.preview?.let { rows(it, state.choices) }.orEmpty() }
+    val rows = remember(state.preview, state.choices, state.sortBy) {
+        state.preview?.let { rows(it, state.choices, state.sortBy) }.orEmpty()
+    }
     val ready = !state.busy && state.source != null && state.target != null && state.source != state.target
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var query by rememberSaveable { mutableStateOf("") }

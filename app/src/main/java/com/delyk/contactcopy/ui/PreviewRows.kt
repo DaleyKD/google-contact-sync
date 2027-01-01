@@ -4,6 +4,7 @@ import com.delyk.contactcopy.contacts.AccountRef
 import com.delyk.contactcopy.contacts.Choices
 import com.delyk.contactcopy.contacts.Preview
 import com.delyk.contactcopy.contacts.ReadContact
+import com.delyk.contactcopy.contacts.SEPARATOR
 import com.delyk.contactcopy.core.Change
 import com.delyk.contactcopy.core.Kind
 import com.delyk.contactcopy.core.PlanItem
@@ -16,6 +17,12 @@ enum class Section(val title: String) {
     UPDATE("Update"),
     MATCH("Match"),
     ADD("Add"),
+}
+
+/** Which part of a name puts contacts in order. */
+enum class SortBy(val title: String) {
+    FIRST_NAME("First name"),
+    LAST_NAME("Last name"),
 }
 
 data class Candidate(val id: String, val name: String, val details: List<Detail> = emptyList())
@@ -36,9 +43,11 @@ data class Row(
     val originalPhoto: Long? = null,
     val copyPhoto: Long? = null,
     val existing: Existing? = null,
+    /** What the row is ordered by within its heading. */
+    val sortName: String = "",
 )
 
-fun rows(preview: Preview, choices: Choices): List<Row> {
+fun rows(preview: Preview, choices: Choices, sortBy: SortBy = SortBy.FIRST_NAME): List<Row> {
     val source = preview.source.associateBy { it.record.contact.id }
     val target = preview.target.associateBy { it.record.contact.id }
     fun name(contact: ReadContact?) = contact?.record?.contact?.name.orEmpty().ifBlank { "(no name)" }
@@ -91,8 +100,27 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
                 candidates = item.candidateIds.map { Candidate(it, name(target[it]), details(target[it])) },
             )
         }
-        row.copy(originalPhoto = pictured(source[sourceId]), copyPhoto = pictured(target[targetId]))
-    }.sortedWith(compareBy<Row> { it.section }.thenBy { it.name.lowercase() })
+        // A deletion has no original left, so it goes by the copy's name.
+        val named = if (item is PlanItem.Delete) target[targetId] else source[sourceId]
+        row.copy(
+            originalPhoto = pictured(source[sourceId]),
+            copyPhoto = pictured(target[targetId]),
+            sortName = sortName(named, row.name, sortBy),
+        )
+    }.sortedWith(compareBy<Row> { it.section }.thenBy { it.sortName })
+}
+
+/** Titles such as "Dr." are left out. A contact with no name parts, such as a business, goes by [shown]. */
+private fun sortName(contact: ReadContact?, shown: String, sortBy: SortBy): String {
+    // Held in the order of NAME_COLUMNS: prefix, given, middle, family, then the rest.
+    val parts = contact?.record?.fields?.find { it.kind == Kind.NAME }?.value?.split(SEPARATOR).orEmpty()
+    fun part(index: Int) = parts.getOrNull(index).orEmpty()
+    val (given, middle, family) = Triple(part(1), part(2), part(3))
+    val ordered = when (sortBy) {
+        SortBy.FIRST_NAME -> listOf(given, middle, family)
+        SortBy.LAST_NAME -> listOf(family, given, middle)
+    }
+    return ordered.filter { it.isNotBlank() }.joinToString(" ").ifEmpty { shown }.lowercase()
 }
 
 /** How many contacts Apply would act on. */

@@ -11,7 +11,8 @@ The app has four tabs along the bottom:
 - **Home:** the two accounts, a count of what is waiting, and **Preview changes**.
 - **Changes:** one card per contact, with search, filters and **Apply**.
 - **Decisions:** doubtful matches and values that differ on the two sides.
-- **Settings:** which account to copy from and to, and the nightly run.
+- **Settings:** which account to copy from and to, whether contacts are listed by first or
+  last name, and the nightly run.
 
 **Preview** reads both accounts and changes nothing. **Apply** carries out what is ticked. It
 rechecks first, and if contacts changed in the meantime it shows a new preview. Apply covers

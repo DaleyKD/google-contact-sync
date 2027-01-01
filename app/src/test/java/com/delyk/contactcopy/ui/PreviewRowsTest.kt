@@ -4,6 +4,7 @@ import com.delyk.contactcopy.contacts.AccountRef
 import com.delyk.contactcopy.contacts.Choices
 import com.delyk.contactcopy.contacts.Preview
 import com.delyk.contactcopy.contacts.ReadContact
+import com.delyk.contactcopy.contacts.SEPARATOR
 import com.delyk.contactcopy.core.Change
 import com.delyk.contactcopy.core.Contact
 import com.delyk.contactcopy.core.Field
@@ -279,4 +280,33 @@ class PreviewRowsTest {
 
         assertEquals(listOf(AccountRef("empty@x", "com.google"), phone, work), all)
     }
+
+    /** A contact with the name parts the phone keeps: prefix, given, middle, family, suffix and phonetics. */
+    private fun named(id: String, display: String, given: String, family: String, prefix: String = "") =
+        read(id, display, Field(Kind.NAME, listOf(prefix, given, "", family, "", "", "", "").joinToString("$SEPARATOR")))
+
+    private val people = Preview(
+        Plan(listOf("1", "2", "3", "4").map { PlanItem.Add(it) }),
+        source = listOf(
+            named("1", "Dr. Amy Young", "Amy", "Young", prefix = "Dr."),
+            named("2", "Zed Brown", "Zed", "Brown"),
+            // A business has no name parts.
+            read("3", "Corner Bakery"),
+            named("4", "bob brown", "bob", "brown"),
+        ),
+        target = emptyList(),
+    )
+
+    private fun names(order: SortBy) = rows(people, Choices(), order).map { it.name }
+
+    @Test
+    fun `contacts sort by first name, ignoring titles`() {
+        assertEquals(listOf("Dr. Amy Young", "bob brown", "Corner Bakery", "Zed Brown"), names(SortBy.FIRST_NAME))
+    }
+
+    @Test
+    fun `contacts sort by last name, and those without one by the name they have`() {
+        assertEquals(listOf("bob brown", "Zed Brown", "Corner Bakery", "Dr. Amy Young"), names(SortBy.LAST_NAME))
+    }
+
 }
