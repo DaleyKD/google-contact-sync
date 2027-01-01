@@ -1,5 +1,6 @@
 package com.delyk.contactcopy.ui
 
+import com.delyk.contactcopy.contacts.AccountRef
 import com.delyk.contactcopy.contacts.Choices
 import com.delyk.contactcopy.contacts.Preview
 import com.delyk.contactcopy.contacts.ReadContact
@@ -72,7 +73,10 @@ class PreviewRowsTest {
         val decide = row(Section.DECIDE)
 
         assertEquals("(no name)", decide.name)
-        assertEquals(listOf(Candidate("t3", "Cy, 737-555-0199")), decide.candidates)
+        assertEquals(
+            listOf(Candidate("t3", "Cy", listOf(Detail("737-555-0199", "Phone \u00B7 Cabin")))),
+            decide.candidates,
+        )
     }
 
     @Test
@@ -136,10 +140,9 @@ class PreviewRowsTest {
     fun `a match says which Gmail contact it goes with`() {
         val matching = preview.copy(plan = Plan(listOf(PlanItem.Match("s1", "t3", emptyList()))))
 
-        assertEquals(
-            listOf(Detail("Cy, 737-555-0199", "Matching Gmail contact")),
-            rows(matching, Choices()).single().details,
-        )
+        val row = rows(matching, Choices()).single()
+        assertEquals(Existing("Cy", listOf(Detail("737-555-0199", "Phone \u00B7 Cabin"))), row.existing)
+        assertEquals(emptyList<Detail>(), row.details)
     }
 
     @Test
@@ -151,7 +154,10 @@ class PreviewRowsTest {
         assertEquals("1", summary(row("1")))
         assertEquals("1  +2 more", summary(row("1", "2", "3")))
         assertEquals("Needs your choice", summary(row().copy(conflicts = listOf(conflict))))
-        assertEquals("Matches Cy  +1 more", summary(row("Cy", "2").copy(section = Section.MATCH)))
+        val same = row().copy(section = Section.MATCH, existing = Existing("Ada", emptyList()))
+        assertEquals("Already in Gmail", summary(same))
+        assertEquals("Matches Addie", summary(same.copy(existing = Existing("Addie", emptyList()))))
+        assertEquals("Already in Gmail \u00B7 1 change", summary(same.copy(details = listOf(Detail("2", "Add")))))
     }
 
     @Test
@@ -239,5 +245,20 @@ class PreviewRowsTest {
         assertEquals("s1".hashCode().toLong() to null, all.getValue("s1").let { it.originalPhoto to it.copyPhoto })
         assertEquals(null to "t2".hashCode().toLong(), all.getValue("s2").let { it.originalPhoto to it.copyPhoto })
         assertEquals(null to null, all.getValue("s9").let { it.originalPhoto to it.copyPhoto })
+    }
+
+    @Test
+    fun `file as reads as Google names it`() {
+        assertEquals(Detail("Example, Ada", "File as"), describe(Field(Kind.FILE_AS, "Example, Ada")))
+    }
+
+    @Test
+    fun `the account picker offers Google accounts when there are any`() {
+        val google = AccountRef("a@x", "com.google")
+        val other = AccountRef("b", "vnd.sec.contact.phone")
+
+        assertEquals(listOf("com.google"), pickerTypes(listOf(other, google)))
+        assertEquals(listOf("vnd.sec.contact.phone"), pickerTypes(listOf(other, other)))
+        assertEquals(listOf("com.google"), pickerTypes(emptyList()))
     }
 }

@@ -43,7 +43,8 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadAccounts() = work {
         val accounts = ContactsReader(resolver).accounts().sortedBy { it.name }
-        fun saved(key: String) = accounts.find { "${it.type}|${it.name}" == settings.getString(key, null) }
+        // An account chosen from the phone's picker need not hold a contact yet.
+        fun saved(key: String) = settings.getString(key, null)?.split('|', limit = 2)?.let { (type, name) -> AccountRef(name, type) }
         state.copy(accounts = accounts, source = state.source ?: saved("source"), target = state.target ?: saved("target"))
     }
 

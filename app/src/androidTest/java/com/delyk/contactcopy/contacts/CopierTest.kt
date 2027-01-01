@@ -321,4 +321,19 @@ class CopierTest {
 
         assertEquals(listOf(0 to 2, 1 to 2, 2 to 2), seen)
     }
+
+    @Test
+    fun theFileAsNameIsCopied() {
+        fake.add(
+            fake.source,
+            StructuredName.CONTENT_ITEM_TYPE to mapOf(StructuredName.GIVEN_NAME to "Ada"),
+            "vnd.com.google.cursor.item/contact_file_as" to mapOf(Data.DATA1 to "Example, Ada"),
+        )
+
+        run()
+
+        val copied = reader.read(fake.target).single()
+        assertEquals(listOf(Field(Kind.FILE_AS, "Example, Ada")), copied.record.fields.filter { it.kind == Kind.FILE_AS })
+        assertEquals(emptyList<PlanItem>(), items())
+    }
 }

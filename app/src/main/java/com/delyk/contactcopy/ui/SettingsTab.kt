@@ -1,33 +1,50 @@
 package com.delyk.contactcopy.ui
 
+import android.accounts.Account
+import android.accounts.AccountManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.delyk.contactcopy.contacts.AccountRef
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Settings(model: CopyViewModel) {
     val state = model.state
-    // Which end is being chosen, if the sheet is open.
-    var choosing by remember { mutableStateOf<String?>(null) }
+    // Which end the phone's account picker is open for.
+    var choosing by rememberSaveable { mutableStateOf("From") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) ?: return@rememberLauncherForActivityResult
+        val type = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) ?: return@rememberLauncherForActivityResult
+        val account = AccountRef(name, type)
+        if (choosing == "From") model.chooseSource(account) else model.chooseTarget(account)
+    }
+
+    fun pick(end: String, current: AccountRef?) {
+        choosing = end
+        picker.launch(
+            AccountManager.newChooseAccountIntent(
+                current?.let { Account(it.name, it.type) }, null, pickerTypes(state.accounts).toTypedArray(),
+                "Copy ${end.lowercase()}", null, null, null,
+            ),
+        )
+    }
 
     Column {
         Text(
@@ -37,34 +54,16 @@ internal fun Settings(model: CopyViewModel) {
             color = MaterialTheme.colorScheme.primary,
         )
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            AccountLine("From", state.source, !state.busy) { choosing = "From" }
+            AccountLine("From", state.source, !state.busy) { pick("From", state.source) }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            AccountLine("To", state.target, !state.busy) { choosing = "To" }
+            AccountLine("To", state.target, !state.busy) { pick("To", state.target) }
         }
         Text(
-            "The From account is only read. Accounts appear here once they hold a contact.",
+            "The From account is only read. Nothing in it is changed.",
             Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-
-    choosing?.let { end ->
-        ModalBottomSheet(onDismissRequest = { choosing = null }) {
-            Text("Copy ${end.lowercase()}", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
-            state.accounts.forEach { account ->
-                ListItem(
-                    modifier = Modifier.clickable {
-                        choosing = null
-                        if (end == "From") model.chooseSource(account) else model.chooseTarget(account)
-                    },
-                    leadingContent = { Avatar(account.name) },
-                    headlineContent = { Text(account.name) },
-                    supportingContent = { Text(account.type) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-        }
     }
 }
 

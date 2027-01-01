@@ -205,6 +205,7 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
                     if (protocol.isNotEmpty()) values.put(Im.PROTOCOL, protocol)
                     if (custom.isNotEmpty()) values.put(Im.CUSTOM_PROTOCOL, custom)
                 }
+            Kind.FILE_AS -> simple(GOOGLE_FILE_AS, Data.DATA1)
             Kind.CUSTOM -> {
                 simple(GOOGLE_CUSTOM_FIELD, Data.DATA2)
                 values.put(Data.DATA1, field.label)

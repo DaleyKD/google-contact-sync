@@ -1,5 +1,6 @@
 package com.delyk.contactcopy.ui
 
+import com.delyk.contactcopy.contacts.AccountRef
 import com.delyk.contactcopy.contacts.Choices
 import com.delyk.contactcopy.contacts.Preview
 import com.delyk.contactcopy.contacts.ReadContact
@@ -17,7 +18,10 @@ enum class Section(val title: String) {
     ADD("Add"),
 }
 
-data class Candidate(val id: String, val description: String)
+data class Candidate(val id: String, val name: String, val details: List<Detail> = emptyList())
+
+/** The contact already in the target account that an original was matched with. */
+data class Existing(val name: String, val details: List<Detail>)
 
 /** One contact in the preview. [ticked] is null for a doubtful match, which has [candidates] instead. */
 data class Row(
@@ -31,6 +35,7 @@ data class Row(
     /** The raw contacts holding this row's pictures, where there are any. */
     val originalPhoto: Long? = null,
     val copyPhoto: Long? = null,
+    val existing: Existing? = null,
 )
 
 fun rows(preview: Preview, choices: Choices): List<Row> {
@@ -40,9 +45,6 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
     fun details(contact: ReadContact?) =
         contact?.record?.fields.orEmpty().filter { it.kind != Kind.NAME }.sortedBy { it.kind == Kind.PHOTO }
             .map { describe(it) }
-    fun brief(contact: ReadContact?) = (listOf(name(contact)) + contact?.record?.fields.orEmpty()
-            .filter { it.kind != Kind.NAME && it.kind != Kind.PHOTO }.map { describe(it).value }).joinToString(", ")
-
     fun pictured(contact: ReadContact?) =
         contact?.takeIf { c -> c.record.fields.any { it.kind == Kind.PHOTO } }?.rawContactId
 
@@ -70,10 +72,9 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
                 details = details(source[item.sourceId]),
                 ticked = item.sourceId !in choices.skip,
             )
-            is PlanItem.Match -> changed(Section.MATCH, item.sourceId, item.changes).let {
-                val match = Detail(brief(target[item.targetId]), "Matching Gmail contact")
-                it.copy(details = listOf(match) + it.details)
-            }
+            is PlanItem.Match -> changed(Section.MATCH, item.sourceId, item.changes).copy(
+                existing = Existing(name(target[item.targetId]), details(target[item.targetId])),
+            )
             is PlanItem.Update -> changed(Section.UPDATE, item.sourceId, item.changes)
             is PlanItem.Recreate -> Row(
                 Section.RECREATE, item.sourceId, name(source[item.sourceId]),
@@ -87,7 +88,7 @@ fun rows(preview: Preview, choices: Choices): List<Row> {
             is PlanItem.Decide -> Row(
                 Section.DECIDE, item.sourceId, name(source[item.sourceId]),
                 details = details(source[item.sourceId]),
-                candidates = item.candidateIds.map { Candidate(it, brief(target[it])) },
+                candidates = item.candidateIds.map { Candidate(it, name(target[it]), details(target[it])) },
             )
         }
         row.copy(originalPhoto = pictured(source[sourceId]), copyPhoto = pictured(target[targetId]))
@@ -140,8 +141,12 @@ fun Choices.tickAll(rows: List<Row>, ticked: Boolean): Choices {
 /** The one line shown under a name until the row is opened. */
 fun summary(row: Row): String {
     if (row.conflicts.isNotEmpty()) return "Needs your choice"
-    val value = row.details.firstOrNull()?.value ?: return ""
-    val first = if (row.section == Section.MATCH) "Matches $value" else value
+    row.existing?.let { existing ->
+        val match = if (existing.name == row.name) "Already in Gmail" else "Matches ${existing.name}"
+        val changes = row.details.size
+        return if (changes == 0) match else "$match \u00B7 $changes ${if (changes == 1) "change" else "changes"}"
+    }
+    val first = row.details.firstOrNull()?.value ?: return ""
     return if (row.details.size == 1) first else "$first  +${row.details.size - 1} more"
 }
 
@@ -197,4 +202,10 @@ fun tickLabels(shown: List<Row>, all: List<Row>): Pair<String, String> {
     if (shown.size == all.size) return "Select all" to "Deselect all"
     val count = shown.count { it.section in TICKABLE_TOGETHER }
     return "Select these $count" to "Deselect these $count"
+}
+
+/** The kinds of account to offer: Google's, or whatever holds contacts on a phone with none. */
+fun pickerTypes(accounts: List<AccountRef>): List<String> {
+    val types = accounts.map { it.type }.distinct()
+    return if (types.isEmpty() || "com.google" in types) listOf("com.google") else types
 }

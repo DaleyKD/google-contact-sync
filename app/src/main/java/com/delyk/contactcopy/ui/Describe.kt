@@ -21,6 +21,7 @@ fun describe(field: Field): Detail {
         // "Birthday" says enough without "Date" in front.
         Kind.EVENT -> if (label.isEmpty()) "Date" else ""
         Kind.CUSTOM -> "Custom field"
+        Kind.FILE_AS -> "File as"
         else -> field.kind.name.lowercase().replaceFirstChar { it.uppercase() }
     }
     val value = field.value.split(SEPARATOR).filter { it.isNotBlank() }.joinToString(" ")

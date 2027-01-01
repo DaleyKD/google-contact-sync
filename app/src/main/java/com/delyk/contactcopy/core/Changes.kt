@@ -2,7 +2,7 @@ package com.delyk.contactcopy.core
 
 /** What a detail is. A contact has at most one of the [single] kinds. */
 enum class Kind(val single: Boolean = false) {
-    NAME(single = true), NICKNAME(single = true), NOTE(single = true), PHOTO(single = true),
+    NAME(single = true), NICKNAME(single = true), NOTE(single = true), PHOTO(single = true), FILE_AS(single = true),
     PHONE, EMAIL, ADDRESS, RELATION, ORGANIZATION, EVENT, WEBSITE, CHAT, CUSTOM, LABEL, STAR,
 }
 

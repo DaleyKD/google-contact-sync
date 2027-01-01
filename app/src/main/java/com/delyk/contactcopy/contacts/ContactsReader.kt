@@ -126,6 +126,7 @@ class ContactsReader(private val resolver: ContentResolver) {
 }
 
 internal const val GOOGLE_CUSTOM_FIELD = "vnd.com.google.cursor.item/contact_user_defined_field"
+internal const val GOOGLE_FILE_AS = "vnd.com.google.cursor.item/contact_file_as"
 private const val IDENTITY = "vnd.android.cursor.item/identity"
 
 internal val NAME_COLUMNS = arrayOf(
@@ -145,7 +146,7 @@ private val KNOWN_MIME_TYPES = setOf(
     StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE,
     Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE,
     Event.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE,
-    Im.CONTENT_ITEM_TYPE, SipAddress.CONTENT_ITEM_TYPE, GOOGLE_CUSTOM_FIELD,
+    Im.CONTENT_ITEM_TYPE, SipAddress.CONTENT_ITEM_TYPE, GOOGLE_CUSTOM_FIELD, GOOGLE_FILE_AS,
     GroupMembership.CONTENT_ITEM_TYPE, Photo.CONTENT_ITEM_TYPE,
 )
 
@@ -185,6 +186,7 @@ internal fun fieldOf(row: Map<String, String>, labels: Map<String, String>): Fie
         Im.CONTENT_ITEM_TYPE ->
             field(Kind.CHAT, Im.DATA, label = "#${column(Im.PROTOCOL)}/${column(Im.CUSTOM_PROTOCOL)}")
         SipAddress.CONTENT_ITEM_TYPE -> field(Kind.CHAT, SipAddress.SIP_ADDRESS, label = "sip")
+        GOOGLE_FILE_AS -> field(Kind.FILE_AS, Data.DATA1)
         GOOGLE_CUSTOM_FIELD -> field(Kind.CUSTOM, Data.DATA2, label = column(Data.DATA1))
         GroupMembership.CONTENT_ITEM_TYPE ->
             labels[column(GroupMembership.GROUP_ROW_ID)]?.let { Field(Kind.LABEL, it) }

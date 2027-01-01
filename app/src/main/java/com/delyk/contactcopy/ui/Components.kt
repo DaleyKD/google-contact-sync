@@ -136,17 +136,15 @@ internal fun ContactCard(model: CopyViewModel, row: com.delyk.contactcopy.ui.Row
             HorizontalDivider(Modifier.padding(horizontal = 14.dp))
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(explanation, style = MaterialTheme.typography.bodySmall)
-                row.details.forEach { detail ->
-                    Column {
-                        if (detail.caption.isNotEmpty()) {
-                            Text(
-                                detail.caption,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(detail.value, style = MaterialTheme.typography.bodyLarge)
-                    }
+                row.details.forEach { DetailLine(it) }
+                row.existing?.let { existing ->
+                    HorizontalDivider()
+                    Text(
+                        "In Gmail now: ${existing.name}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    existing.details.forEach { DetailLine(it) }
                 }
             }
         }
@@ -176,7 +174,12 @@ internal fun ContactCard(model: CopyViewModel, row: com.delyk.contactcopy.ui.Row
                     val decided = row.id in choices.decisions
                     val chosen = choices.decisions[row.id]
                     row.candidates.forEach { candidate ->
-                        Option("Same as ${candidate.description}", chosen == candidate.id, enabled) {
+                        Option(
+                            "Same as ${candidate.name}",
+                            chosen == candidate.id,
+                            enabled,
+                            candidate.details.joinToString("\n") { it.value },
+                        ) {
                             model.change(choices.decide(row.id, candidate.id))
                         }
                     }
@@ -191,7 +194,25 @@ internal fun ContactCard(model: CopyViewModel, row: com.delyk.contactcopy.ui.Row
 }
 
 @Composable
-private fun Option(text: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun DetailLine(detail: Detail) {
+    Column {
+        if (detail.caption.isNotEmpty()) {
+            Text(
+                detail.caption,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(detail.value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun Option(text: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) =
+    Option(text, selected, enabled, "", onSelect)
+
+@Composable
+private fun Option(text: String, selected: Boolean, enabled: Boolean, under: String, onSelect: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
@@ -200,7 +221,12 @@ private fun Option(text: String, selected: Boolean, enabled: Boolean, onSelect: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Column {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (under.isNotEmpty()) {
+                Text(under, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
