@@ -74,6 +74,7 @@ internal fun Settings(model: CopyViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         NightlySetting(state)
+        About()
     }
 
     if (sheetOpen) {

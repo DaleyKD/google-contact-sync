@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -16,6 +18,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        // Shown under About, to tell which build is on a phone.
+        buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -24,7 +28,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     testOptions {
         unitTests.all { it.useJUnitPlatform() }
