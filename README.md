@@ -81,7 +81,7 @@ install, then turn it back on.
 4. Install, using the file's real name. `-r` means replace the installed app and keep its data.
 
    ```sh
-   adb install -r google-contact-ferry-1.0.0.apk
+   adb install -r google-contact-ferry-2027.1.3.apk
    ```
 
 If `adb` is "not recognized", run it from inside `platform-tools` (`./adb`, or `.\adb.exe` on Windows) or
@@ -171,8 +171,11 @@ Device tests use invented contacts in two fake accounts:
 
 GitHub Actions builds the app and runs both sets of tests on every pull request and every push to `main`.
 
-A release is started by hand: **Actions → Release → Run workflow**, then type a version such as `1.0.0`. It
-runs the tests, builds a signed APK, tags the commit `v1.0.0` and publishes the APK on the Releases page.
+A release is started by hand: **Actions → Release → Run workflow**. It runs the tests, builds a signed APK,
+tags the commit and publishes the APK on the Releases page.
+
+There's no version to type. It's the year, month and release run number, such as `2027.1.3`. The last number
+never starts over, and skips one when a run fails. Builds made any other way say `0.1`.
 
 ### Signing key (once, before the first release)
 
