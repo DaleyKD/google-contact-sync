@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +21,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,6 +76,7 @@ internal fun Settings(model: CopyViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SortSetting(state.sortBy, model::sortBy)
         NightlySetting(state)
         About()
     }
@@ -117,6 +121,25 @@ internal fun Settings(model: CopyViewModel) {
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) { Text("Add account") }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SortSetting(chosen: SortBy, onChoose: (SortBy) -> Unit) {
+    Text(
+        "Sort contacts by",
+        Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp).selectableGroup()) {
+        SortBy.entries.forEach { order ->
+            ListItem(
+                modifier = Modifier.selectable(selected = order == chosen, role = Role.RadioButton) { onChoose(order) },
+                leadingContent = { RadioButton(selected = order == chosen, onClick = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            ) { Text(order.title) }
         }
     }
 }

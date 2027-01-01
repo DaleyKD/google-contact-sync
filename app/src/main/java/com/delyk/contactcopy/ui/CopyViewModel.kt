@@ -27,14 +27,12 @@ data class ScreenState(
     val target: AccountRef? = null,
     val preview: Preview? = null,
     val choices: Choices = Choices(),
+    val sortBy: SortBy = SortBy.FIRST_NAME,
     val busy: Boolean = false,
     val message: String? = null,
 )
 
 class CopyViewModel(application: Application) : AndroidViewModel(application) {
-    var state by mutableStateOf(ScreenState())
-        private set
-
     /** How far an apply has got, or null when none is writing. */
     var progress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
@@ -42,6 +40,9 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     private val resolver = application.contentResolver
     private val store = MatchStore(File(application.filesDir, "matches.json"))
     private val settings = application.getSharedPreferences("accounts", Context.MODE_PRIVATE)
+
+    var state by mutableStateOf(ScreenState(sortBy = savedSortBy()))
+        private set
 
     fun loadAccounts() = work {
         val context = getApplication<Application>()
@@ -59,6 +60,11 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun change(choices: Choices) {
         state = state.copy(choices = choices)
+    }
+
+    fun sortBy(order: SortBy) {
+        settings.edit().putString("sortBy", order.name).apply()
+        state = state.copy(sortBy = order)
     }
 
     fun preview() = work {
@@ -83,6 +89,9 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
+    private fun savedSortBy() =
+        SortBy.entries.find { it.name == settings.getString("sortBy", null) } ?: SortBy.FIRST_NAME
 
     private fun choose(key: String, account: AccountRef, update: (ScreenState) -> ScreenState) {
         // The nightly run must never start copying between accounts the user hasn't previewed.
