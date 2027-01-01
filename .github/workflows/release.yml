@@ -1,0 +1,55 @@
+name: Release
+
+# Started by hand: Actions tab, "Release", "Run workflow".
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 1.0.0
+        required: true
+
+concurrency: release
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check the request
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Release from main only."; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version must look like 1.0.0."; exit 1; }
+          [[ -n "$KEYSTORE_BASE64" ]] || { echo "::error::The signing secrets are not set. See the README."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+      - name: Install SDK packages
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"'
+      - name: Build the signed app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          # Kept outside the checkout, so that it can't be committed or mark the build as changed.
+          export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          # The phone refuses a lower number than it has. The first development builds used 1.
+          # Renaming this workflow restarts run_number, so raise the 1 if you do.
+          ./gradlew assembleRelease -PappVersionName="$VERSION" -PappVersionCode=$((GITHUB_RUN_NUMBER + 1))
+          rm "$KEYSTORE_FILE"
+          cp app/build/outputs/apk/release/app-release.apk "google-contact-ferry-$VERSION.apk"
+      - name: Publish the release
+        run: gh release create "v$VERSION" "google-contact-ferry-$VERSION.apk" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes

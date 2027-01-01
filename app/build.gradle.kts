@@ -21,6 +21,11 @@ val commit = git("rev-parse", "--short=8", "HEAD")?.let { hash ->
     "+$hash" + if (changed.isNullOrEmpty()) "" else ".dirty"
 }.orEmpty()
 
+// The release workflow sets these. Builds made any other way keep the defaults.
+val appVersionName = providers.gradleProperty("appVersionName").orNull ?: "0.1"
+val appVersionCode = providers.gradleProperty("appVersionCode").orNull?.toInt() ?: 1
+val keystore = providers.environmentVariable("KEYSTORE_FILE").orNull
+
 android {
     namespace = "com.delyk.contactcopy"
     compileSdk {
@@ -32,11 +37,23 @@ android {
         applicationId = "com.delyk.contactcopy"
         minSdk = 36
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1$commit"
+        versionCode = appVersionCode
+        versionName = "$appVersionName$commit"
         // Shown under About, to tell which build is on a phone.
         buildConfigField("String", "BUILD_DATE", "\"${LocalDate.now()}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // A release is signed only where the key is provided, and left unsigned otherwise.
+    if (keystore != null) {
+        val password = providers.environmentVariable("KEYSTORE_PASSWORD").get()
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = password
+            keyAlias = "ferry"
+            keyPassword = password
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
     compileOptions {

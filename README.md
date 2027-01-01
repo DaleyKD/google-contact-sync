@@ -40,6 +40,70 @@ the place to edit, and Gmail gets a copy that Gemini can use.
 - A copy you deleted is not recreated unless you ask.
 - If you edited a copied value and it now differs from the original, you choose which to keep.
 
+## Installing
+
+Released builds are `.apk` files on the repository's **Releases** page. An APK is Android's installer file.
+Installing one from outside the Play Store is called *sideloading*. There are two ways to do it.
+
+### On the phone (easiest)
+
+1. Open the Releases page in the phone's browser and download the `.apk`.
+2. Open the downloaded file. Android asks you to let the browser install apps: tap **Settings**, turn on
+   **Allow from this source**, then go back.
+3. Tap **Install**.
+
+On Samsung phones, **Auto Blocker** may stop this. Turn it off under **Settings → Security and privacy**,
+install, then turn it back on.
+
+### From a computer, with adb
+
+`adb` is a command-line tool that talks to the phone over USB. It comes with Android Studio, in the SDK's
+`platform-tools` folder (on Windows, `%LOCALAPPDATA%\Android\Sdk\platform-tools` by default).
+
+**One-time setup on the phone**
+
+1. Open **Settings → About phone → Software information** and tap **Build number** seven times. This unlocks
+   **Developer options**. (Menu names are Samsung's; other phones differ slightly.)
+2. Open **Settings → Developer options** and turn on **USB debugging**.
+3. Turn off **Auto Blocker** if it is on.
+
+**Each time**
+
+1. Connect the phone with a USB cable that carries data, not a charge-only one. Turn off USB tethering.
+2. On the phone, accept **Allow USB debugging**.
+3. Check that the computer sees it. The list should show one device marked `device`. `unauthorized` means
+   the prompt on the phone is still waiting.
+
+   ```sh
+   adb devices
+   ```
+
+4. Install, using the file's real name. `-r` means replace the installed app and keep its data.
+
+   ```sh
+   adb install -r google-contact-ferry-1.0.0.apk
+   ```
+
+If `adb` is "not recognized", run it from inside `platform-tools` (`./adb`, or `.\adb.exe` on Windows) or
+add that folder to your `PATH`. Turn USB debugging off again when you're done, if you don't use it.
+
+### Upgrading
+
+Install the newer APK the same way, over the old one. Settings and matched contacts are kept. Afterwards,
+check that **Copy every night** is still on. The version is under **Settings → About**.
+
+The app can't check for updates itself, having no internet permission. Watch the repository's releases, or
+use [Obtainium](https://github.com/ImranR98/Obtainium).
+
+If Android says the app is **not installed** or the signatures conflict, the installed copy was signed with a
+different key, such as a build made on your own computer. Uninstalling it fixes that, but erases the list of
+matched contacts. Check the next preview carefully: contacts are matched again by email, phone and name.
+
+Google is phasing in
+[developer verification](https://9to5google.com/2026/08/18/google-gradually-rolling-out-androids-advanced-sideloading-ahead-of-developer-verification/). Where it applies, installing
+an unverified app on the phone needs a one-time extra setup with a waiting period. Installing with `adb` is
+not affected.
+
 ## Using it
 
 1. **Back up both accounts** by exporting them from [contacts.google.com](https://contacts.google.com/).
@@ -102,6 +166,34 @@ Device tests use invented contacts in two fake accounts:
 > **Run device tests on an emulator only**, and unplug your phone first. The test run can uninstall the app
 > afterwards, which erases the record of which contacts belong together. If more than one device is
 > connected, set `ANDROID_SERIAL` to the emulator's name, such as `emulator-5554`.
+
+## Continuous integration and releases
+
+GitHub Actions builds the app and runs both sets of tests on every pull request and every push to `main`.
+
+A release is started by hand: **Actions → Release → Run workflow**, then type a version such as `1.0.0`. It
+runs the tests, builds a signed APK, tags the commit `v1.0.0` and publishes the APK on the Releases page.
+
+### Signing key (once, before the first release)
+
+Every release must be signed with the same key. **Back up the key file and its password somewhere safe.**
+If you lose either, installed copies can't be upgraded. Never commit the file.
+
+These commands are for PowerShell, and need the [GitHub CLI](https://cli.github.com/) signed in. Run them
+in a folder outside the repository. `keytool` comes with the JDK, in `$env:JAVA_HOME\bin`, and asks you to
+choose the password.
+
+```powershell
+& "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore ferry-release.jks -alias ferry -keyalg RSA -keysize 4096 -validity 10000
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\ferry-release.jks")) | gh secret set KEYSTORE_BASE64 --repo <owner>/<repository>
+```
+
+```powershell
+gh secret set KEYSTORE_PASSWORD --repo <owner>/<repository>
+```
 
 ## Project layout
 
