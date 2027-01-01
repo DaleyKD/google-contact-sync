@@ -10,7 +10,8 @@ The app has four tabs along the bottom:
 
 - **Home:** the two accounts, a count of what is waiting, and **Preview changes**.
 - **Changes:** one card per contact, with search, filters and **Apply**.
-- **Decisions:** doubtful matches and values that differ on the two sides.
+- **Decisions:** doubtful matches and values that differ on the two sides. Its **Answer all** dialog answers
+  every difference of one kind at once, leaving those already answered.
 - **Settings:** which account to copy from and to, whether contacts are listed by first or
   last name, and the nightly run.
 
