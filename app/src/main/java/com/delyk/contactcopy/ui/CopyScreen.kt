@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.delyk.contactcopy.R
+import com.delyk.contactcopy.contacts.Choices
 
 internal enum class Tab(val title: String, val icon: Int) {
     HOME("Home", R.drawable.ic_home),
@@ -57,6 +58,7 @@ fun CopyScreen(model: CopyViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var answeringAll by remember { mutableStateOf(false) }
     val visible = filter(changeRows(rows), query, section?.takeIf { s -> changeRows(rows).any { it.section == s } })
 
     // The screen stays on while contacts are being read or written.
@@ -76,6 +78,21 @@ fun CopyScreen(model: CopyViewModel) {
         model.preview()
     }
 
+    if (answeringAll) {
+        AnswerAllDialog(
+            differences(rows, state.choices),
+            onAnswer = { picked ->
+                answeringAll = false
+                model.change(
+                    picked.entries.fold(state.choices) { choices, (kind, keepMine) ->
+                        choices.settleAll(rows, kind, keepMine)
+                    },
+                )
+            },
+            onDismiss = { answeringAll = false },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -90,10 +107,37 @@ fun CopyScreen(model: CopyViewModel) {
                     if ((tab == Tab.CHANGES || tab == Tab.DECISIONS) && state.preview != null) {
                         TextButton(onClick = model::preview, enabled = ready) { Text("Refresh", color = onBar) }
                     }
-                    if (tab == Tab.CHANGES && visible.isNotEmpty()) {
-                        TextButton(onClick = { menuOpen = true }) {
+                    val waiting = differences(rows, state.choices)
+                    val answered = state.choices.useSource.isNotEmpty() || state.choices.keepMine.isNotEmpty()
+                    val bulkAnswers = tab == Tab.DECISIONS && (waiting.isNotEmpty() || answered)
+                    if (bulkAnswers || tab == Tab.CHANGES && visible.isNotEmpty()) {
+                        TextButton(onClick = { menuOpen = true }, enabled = !state.busy) {
                             Text("\u22EE", color = onBar, style = MaterialTheme.typography.titleLarge)
                         }
+                    }
+                    if (bulkAnswers) {
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (waiting.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Answer all\u2026") },
+                                    onClick = {
+                                        menuOpen = false
+                                        answeringAll = true
+                                    },
+                                )
+                            }
+                            if (answered) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear answers") },
+                                    onClick = {
+                                        menuOpen = false
+                                        model.change(state.choices.clearAnswers())
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (tab == Tab.CHANGES && visible.isNotEmpty()) {
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             val (all, none) = tickLabels(visible, changeRows(rows))
                             listOf(all to true, none to false).forEach { (title, ticked) ->

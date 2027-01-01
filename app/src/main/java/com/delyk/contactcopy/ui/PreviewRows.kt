@@ -158,6 +158,24 @@ fun Choices.settle(sourceId: String, conflict: Change.Conflict, keepMine: Boolea
     )
 }
 
+private fun Choices.answered(id: String, conflict: Change.Conflict) =
+    conflict in keepMine[id].orEmpty() || conflict in useSource[id].orEmpty()
+
+/** How many differences of each kind still wait for an answer. */
+fun differences(rows: List<Row>, choices: Choices): List<Pair<Kind, Int>> =
+    rows.flatMap { row -> row.conflicts.filterNot { choices.answered(row.id, it) }.map { it.source.kind } }
+        .groupingBy { it }.eachCount().toList().sortedBy { it.first }
+
+/** Answers every difference of one kind that has no answer yet. Those already answered are left as they are. */
+fun Choices.settleAll(rows: List<Row>, kind: Kind, keepMine: Boolean): Choices =
+    rows.fold(this) { all, row ->
+        row.conflicts.filter { it.source.kind == kind && !all.answered(row.id, it) }
+            .fold(all) { choices, conflict -> choices.settle(row.id, conflict, keepMine) }
+    }
+
+/** Takes back the answers to differences. Doubtful matches stay decided. */
+fun Choices.clearAnswers(): Choices = copy(useSource = emptyMap(), keepMine = emptyMap())
+
 private val TICKABLE_TOGETHER = setOf(Section.ADD, Section.MATCH, Section.UPDATE)
 
 /** Ticks or unticks additions, matches and updates. Deletions and recreations are only ever ticked one at a time. */

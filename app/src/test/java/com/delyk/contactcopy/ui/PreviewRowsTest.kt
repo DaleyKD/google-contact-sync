@@ -309,4 +309,50 @@ class PreviewRowsTest {
         assertEquals(listOf("bob brown", "Zed Brown", "Corner Bakery", "Dr. Amy Young"), names(SortBy.LAST_NAME))
     }
 
+
+    private val photo = Change.Conflict(Field(Kind.PHOTO, "a"), Field(Kind.PHOTO, "b"))
+    private val note = Change.Conflict(Field(Kind.NOTE, "x"), Field(Kind.NOTE, "y"))
+
+    private val differing = listOf(
+        Row(Section.UPDATE, "1", "Ada", conflicts = listOf(photo, note)),
+        Row(Section.MATCH, "2", "Bea", conflicts = listOf(photo)),
+        Row(Section.DECIDE, "3", "Cy"),
+    )
+
+    @Test
+    fun `unanswered differences are counted by kind`() {
+        assertEquals(listOf(Kind.NOTE to 1, Kind.PHOTO to 2), differences(differing, Choices()))
+        assertEquals(
+            listOf(Kind.NOTE to 1, Kind.PHOTO to 1),
+            differences(differing, Choices().settle("2", photo, keepMine = true)),
+        )
+    }
+
+    @Test
+    fun `one action answers every difference of one kind and no other`() {
+        val choices = Choices().settleAll(differing, Kind.PHOTO, keepMine = true)
+
+        assertEquals(setOf(photo), choices.keepMine["1"])
+        assertEquals(setOf(photo), choices.keepMine["2"])
+        assertEquals(listOf(Kind.NOTE to 1), differences(differing, choices))
+        assertEquals(emptyMap<String, String?>(), choices.decisions)
+    }
+
+    @Test
+    fun `answering many leaves the answers already given`() {
+        val choices = Choices().settle("2", photo, keepMine = false).settleAll(differing, Kind.PHOTO, keepMine = true)
+
+        assertEquals(setOf(photo), choices.useSource["2"])
+        assertEquals(emptySet<Change.Conflict>(), choices.keepMine["2"].orEmpty())
+    }
+
+    @Test
+    fun `clearing answers leaves doubtful matches decided`() {
+        val choices = Choices().decide("3", null).settleAll(differing, Kind.PHOTO, keepMine = false).clearAnswers()
+
+        assertEquals(emptyMap<String, Set<Change.Conflict>>(), choices.useSource)
+        assertEquals(emptyMap<String, Set<Change.Conflict>>(), choices.keepMine)
+        assertEquals(mapOf<String, String?>("3" to null), choices.decisions)
+    }
+
 }

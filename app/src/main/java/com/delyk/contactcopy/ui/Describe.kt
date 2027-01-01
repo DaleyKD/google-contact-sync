@@ -20,16 +20,8 @@ fun describe(field: Field): Detail {
         return Detail(words.joinToString(" ").ifEmpty { "Included" }, "Google extra")
     }
     val label = labelName(field)
-    val kind = when (field.kind) {
-        Kind.RELATION -> "Relationship"
-        Kind.ORGANIZATION -> "Company"
-        // "Birthday" says enough without "Date" in front.
-        Kind.EVENT -> if (label.isEmpty()) "Date" else ""
-        Kind.CUSTOM -> "Custom field"
-        Kind.FILE_AS -> "File as"
-        Kind.GOOGLE_EXTRA -> "Google extra"
-        else -> field.kind.name.lowercase().replaceFirstChar { it.uppercase() }
-    }
+    // "Birthday" says enough without "Date" in front.
+    val kind = if (field.kind == Kind.EVENT && label.isNotEmpty()) "" else title(field.kind)
     val value = field.value.split(SEPARATOR).filter { it.isNotBlank() }.joinToString(" ")
     return Detail(value, listOf(kind, label).filter { it.isNotEmpty() }.joinToString(DOT))
 }
@@ -62,6 +54,17 @@ fun question(conflict: Change.Conflict): String {
     val original = if (labelsDiffer) source.caption else source.value
     val gmail = if (labelsDiffer) target.caption else target?.value
     return "${source.caption}: the original has $original, Gmail has ${gmail ?: "nothing"}"
+}
+
+/** What a kind of detail is called. */
+fun title(kind: Kind): String = when (kind) {
+    Kind.RELATION -> "Relationship"
+    Kind.ORGANIZATION -> "Company"
+    Kind.EVENT -> "Date"
+    Kind.CUSTOM -> "Custom field"
+    Kind.FILE_AS -> "File as"
+    Kind.GOOGLE_EXTRA -> "Google extra"
+    else -> kind.name.lowercase().replaceFirstChar { it.uppercase() }
 }
 
 /** Android stores a standard label as a number, kept here as "#2". */
