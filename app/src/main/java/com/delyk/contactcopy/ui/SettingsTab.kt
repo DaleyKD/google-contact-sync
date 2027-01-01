@@ -1,49 +1,48 @@
 package com.delyk.contactcopy.ui
 
-import android.accounts.Account
-import android.accounts.AccountManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
+import android.provider.Settings as SystemSettings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.delyk.contactcopy.contacts.AccountRef
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Settings(model: CopyViewModel) {
     val state = model.state
-    // Which end the phone's account picker is open for.
+    // Which end is being chosen, and whether the sheet for it is open.
     var choosing by rememberSaveable { mutableStateOf("From") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val name = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) ?: return@rememberLauncherForActivityResult
-        val type = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) ?: return@rememberLauncherForActivityResult
-        val account = AccountRef(name, type)
-        if (choosing == "From") model.chooseSource(account) else model.chooseTarget(account)
-    }
+    var sheetOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
-    fun pick(end: String, current: AccountRef?) {
+    fun open(end: String) {
+        // Picks up an account added since the app started.
+        model.loadAccounts()
         choosing = end
-        picker.launch(
-            AccountManager.newChooseAccountIntent(
-                current?.let { Account(it.name, it.type) }, null, pickerTypes(state.accounts).toTypedArray(),
-                "Copy ${end.lowercase()}", null, null, null,
-            ),
-        )
+        sheetOpen = true
     }
 
     Column {
@@ -54,9 +53,9 @@ internal fun Settings(model: CopyViewModel) {
             color = MaterialTheme.colorScheme.primary,
         )
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            AccountLine("From", state.source, !state.busy) { pick("From", state.source) }
+            AccountLine("From", state.source, !state.busy) { open("From") }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            AccountLine("To", state.target, !state.busy) { pick("To", state.target) }
+            AccountLine("To", state.target, !state.busy) { open("To") }
         }
         Text(
             "The From account is only read. Nothing in it is changed.",
@@ -65,6 +64,55 @@ internal fun Settings(model: CopyViewModel) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+
+    if (sheetOpen) {
+        val chosen = if (choosing == "From") state.source else state.target
+        val otherEnd = if (choosing == "From") state.target else state.source
+        ModalBottomSheet(onDismissRequest = { sheetOpen = false }) {
+            Text(
+                "Copy ${choosing.lowercase()}",
+                Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            offered(state.accounts).forEach { account ->
+                // Copying an account onto itself isn't allowed.
+                val taken = account == otherEnd
+                ListItem(
+                    modifier = Modifier.padding(horizontal = 8.dp).clickable(enabled = !taken) {
+                        sheetOpen = false
+                        choose(model, choosing, account)
+                    }.alpha(if (taken) 0.4f else 1f),
+                    leadingContent = { Avatar(account.name) },
+                    headlineContent = { Text(account.name) },
+                    supportingContent = {
+                        val other = if (choosing == "From") "To" else "From"
+                        Text(if (taken) "Chosen as $other" else if (account.type == "com.google") "Google" else account.type)
+                    },
+                    trailingContent = if (account == chosen) {
+                        { Text("\u2713", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge) }
+                    } else null,
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            ListItem(
+                modifier = Modifier.padding(horizontal = 8.dp).clickable {
+                    sheetOpen = false
+                    context.startActivity(
+                        Intent(SystemSettings.ACTION_ADD_ACCOUNT)
+                            .putExtra(SystemSettings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google")),
+                    )
+                },
+                headlineContent = { Text("Add account") },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+private fun choose(model: CopyViewModel, end: String, account: AccountRef) {
+    if (end == "From") model.chooseSource(account) else model.chooseTarget(account)
 }
 
 @Composable

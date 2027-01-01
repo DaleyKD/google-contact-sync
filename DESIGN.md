@@ -103,6 +103,8 @@ Later, a daily run (WorkManager) that adds and updates. It never deletes without
 | Target API | 37 |
 | Minimum API | 36 (Android 16, your Galaxy S22) |
 
+We may lower the minimum to API 29 (Android 10, about 94% of devices as of October 2026) if the app is ever shared. A trial build at API 26 succeeded; it has not been run on an older Android.
+
 **Compatibility:** this set is newer than the official support tables (Kotlin lists up to
 Gradle 9.8.1 and AGP 9.4.1). On 2026-12-31 it built, and one unit test and one emulator
 test passed.

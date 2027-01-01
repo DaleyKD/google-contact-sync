@@ -253,20 +253,30 @@ class PreviewRowsTest {
     }
 
     @Test
-    fun `the account picker offers Google accounts when there are any`() {
-        val google = AccountRef("a@x", "com.google")
-        val other = AccountRef("b", "vnd.sec.contact.phone")
-
-        assertEquals(listOf("com.google"), pickerTypes(listOf(other, google)))
-        assertEquals(listOf("vnd.sec.contact.phone"), pickerTypes(listOf(other, other)))
-        assertEquals(listOf("com.google"), pickerTypes(emptyList()))
-    }
-
-    @Test
     fun `Google's extra details show their text, never their codes`() {
         fun extra(vararg columns: String) = describe(Field(Kind.GOOGLE_EXTRA, columns.joinToString("\u001F")))
 
         assertEquals(Detail("Teacher", "Google extra"), extra("", "", "1", "", "", "", "Teacher"))
         assertEquals(Detail("Included", "Google extra"), extra("", "", "2"))
+    }
+
+    @Test
+    fun `the account sheet lists Google accounts and leaves out the phone's other stores`() {
+        val work = AccountRef("work@x", "com.google")
+        val home = AccountRef("home@x", "com.google")
+        val phone = AccountRef("Phone", "vnd.sec.contact.phone")
+
+        assertEquals(listOf(home, work), offered(listOf(home, phone, work)))
+        assertEquals(listOf(phone), offered(listOf(phone)))
+    }
+
+    @Test
+    fun `every Google account on the phone is listed, with or without contacts`() {
+        val work = AccountRef("work@x", "com.google")
+        val phone = AccountRef("Phone", "vnd.sec.contact.phone")
+
+        val all = everyAccount(listOf(work, phone), listOf("work@x", "empty@x"))
+
+        assertEquals(listOf(AccountRef("empty@x", "com.google"), phone, work), all)
     }
 }

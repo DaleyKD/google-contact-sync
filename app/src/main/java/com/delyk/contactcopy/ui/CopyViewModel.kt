@@ -1,5 +1,6 @@
 package com.delyk.contactcopy.ui
 
+import android.accounts.AccountManager
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -42,8 +43,10 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = application.getSharedPreferences("accounts", Context.MODE_PRIVATE)
 
     fun loadAccounts() = work {
-        val accounts = ContactsReader(resolver).accounts().sortedBy { it.name }
-        // An account chosen from the phone's picker need not hold a contact yet.
+        // Being allowed to read contacts also lets the app see the accounts that hold them, even empty ones.
+        val google = AccountManager.get(getApplication<Application>()).getAccountsByType("com.google").map { it.name }
+        val accounts = everyAccount(ContactsReader(resolver).accounts(), google)
+        // A chosen account need not hold a contact yet.
         fun saved(key: String) = settings.getString(key, null)?.split('|', limit = 2)?.let { (type, name) -> AccountRef(name, type) }
         state.copy(accounts = accounts, source = state.source ?: saved("source"), target = state.target ?: saved("target"))
     }

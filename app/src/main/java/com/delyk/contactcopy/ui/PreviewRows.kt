@@ -204,8 +204,10 @@ fun tickLabels(shown: List<Row>, all: List<Row>): Pair<String, String> {
     return "Select these $count" to "Deselect these $count"
 }
 
-/** The kinds of account to offer: Google's, or whatever holds contacts on a phone with none. */
-fun pickerTypes(accounts: List<AccountRef>): List<String> {
-    val types = accounts.map { it.type }.distinct()
-    return if (types.isEmpty() || "com.google" in types) listOf("com.google") else types
-}
+/** The accounts to list when choosing: Google's, or whatever holds contacts on a phone with none. */
+fun offered(accounts: List<AccountRef>): List<AccountRef> =
+    accounts.filter { it.type == "com.google" }.ifEmpty { accounts }
+
+/** The accounts holding contacts, plus every Google account signed in on the phone. */
+fun everyAccount(withContacts: List<AccountRef>, google: List<String>): List<AccountRef> =
+    (withContacts + google.map { AccountRef(it, "com.google") }).distinct().sortedBy { it.name.lowercase() }
