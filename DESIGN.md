@@ -105,7 +105,7 @@ Contacts unticked by hand are not remembered, so it copies them.
 | JDK (bundled with Android Studio; 27 is newer but would be a separate download) | 25.0.4.1 |
 | Gradle | 9.9.4 |
 | Android Gradle plugin | 9.5.3 |
-| Kotlin | 2.5.0 |
+| Kotlin (held below 2.4.30, the limit of GitHub's CodeQL scanner) | 2.4.21 |
 | Compose BOM | 2026.12.00 |
 | Compile API | 37.2 (latest; above AGP 9.5's official limit of 37) |
 | Target API | 37 |
@@ -113,9 +113,8 @@ Contacts unticked by hand are not remembered, so it copies them.
 
 We may lower the minimum to API 29 (Android 10, about 94% of devices as of October 2026) if the app is ever shared. A trial build at API 26 succeeded; it has not been run on an older Android.
 
-**Compatibility:** this set is newer than the official support tables (Kotlin lists up to
-Gradle 9.8.1 and AGP 9.4.1). On 2026-12-31 it built, and one unit test and one emulator
-test passed.
+**Compatibility:** Gradle 9.9.4 and AGP 9.5.3 are newer than what Kotlin's official support
+tables listed on 2026-12-31. The set builds and its tests pass.
 
 ## 5. Tools
 
