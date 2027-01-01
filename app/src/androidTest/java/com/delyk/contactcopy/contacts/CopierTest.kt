@@ -336,4 +336,24 @@ class CopierTest {
         assertEquals(listOf(Field(Kind.FILE_AS, "Example, Ada")), copied.record.fields.filter { it.kind == Kind.FILE_AS })
         assertEquals(emptyList<PlanItem>(), items())
     }
+
+    @Test
+    fun googlesExtraDetailsAreCopiedAsTheyAre() {
+        val extra = "vnd.com.google.cursor.item/contact_misc"
+        fake.add(
+            fake.source,
+            StructuredName.CONTENT_ITEM_TYPE to mapOf(StructuredName.GIVEN_NAME to "Ada"),
+            extra to mapOf(Data.DATA3 to "1", Data.DATA7 to "Teacher"),
+        )
+
+        run()
+
+        val copy = reader.read(fake.target).single()
+        val row = reader.rows("${Data.RAW_CONTACT_ID}=?", arrayOf("${copy.rawContactId}"))
+            .single { it[Data.MIMETYPE] == extra }
+        assertEquals("1", row[Data.DATA3])
+        assertEquals("Teacher", row[Data.DATA7])
+        assertEquals(emptySet<String>(), reader.read(fake.source).single().unsupported)
+        assertEquals(emptyList<PlanItem>(), items())
+    }
 }

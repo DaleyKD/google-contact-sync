@@ -261,4 +261,12 @@ class PreviewRowsTest {
         assertEquals(listOf("vnd.sec.contact.phone"), pickerTypes(listOf(other, other)))
         assertEquals(listOf("com.google"), pickerTypes(emptyList()))
     }
+
+    @Test
+    fun `Google's extra details show their text, never their codes`() {
+        fun extra(vararg columns: String) = describe(Field(Kind.GOOGLE_EXTRA, columns.joinToString("\u001F")))
+
+        assertEquals(Detail("Teacher", "Google extra"), extra("", "", "1", "", "", "", "Teacher"))
+        assertEquals(Detail("Included", "Google extra"), extra("", "", "2"))
+    }
 }

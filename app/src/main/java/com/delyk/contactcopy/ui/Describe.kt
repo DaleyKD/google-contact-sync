@@ -14,6 +14,11 @@ fun describe(field: Field): Detail {
     if (field.kind == Kind.STAR) return Detail("Starred", "")
     // The value is only a fingerprint of the picture.
     if (field.kind == Kind.PHOTO) return Detail("Included", "Photo")
+    if (field.kind == Kind.GOOGLE_EXTRA) {
+        // Numbers in here are Google's own codes; only the words mean anything to a reader.
+        val words = field.value.split(SEPARATOR).filter { it.isNotBlank() && it.toIntOrNull() == null }
+        return Detail(words.joinToString(" ").ifEmpty { "Included" }, "Google extra")
+    }
     val label = labelName(field)
     val kind = when (field.kind) {
         Kind.RELATION -> "Relationship"
@@ -22,6 +27,7 @@ fun describe(field: Field): Detail {
         Kind.EVENT -> if (label.isEmpty()) "Date" else ""
         Kind.CUSTOM -> "Custom field"
         Kind.FILE_AS -> "File as"
+        Kind.GOOGLE_EXTRA -> "Google extra"
         else -> field.kind.name.lowercase().replaceFirstChar { it.uppercase() }
     }
     val value = field.value.split(SEPARATOR).filter { it.isNotBlank() }.joinToString(" ")
