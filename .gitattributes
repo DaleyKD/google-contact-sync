@@ -1,0 +1,4 @@
+# The shell script must keep Unix line endings and the batch file Windows ones, whatever the checkout.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

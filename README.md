@@ -6,6 +6,19 @@ account, both signed in on the same phone.
 It works entirely on the device through Android's Contacts Provider. There is no server, no Google Cloud
 project, no OAuth and no internet permission: Google's own contact sync carries the changes to Gmail.
 
+## Why this exists
+
+My contacts live in a Google Workspace account on my own domain, from the old free tier that Google calls
+**G Suite legacy free edition**.
+
+Then Google began replacing Google Assistant with Gemini, including on Android Auto, and the Workspace
+account was left behind: asking for someone by name in the car no longer worked the way it had. For Gemini
+to work properly there, it needed to read contacts from a **personal Gmail account**, in the cloud.
+
+Moving everything to Gmail wasn't the goal, and keeping two address books up to date by hand wasn't going
+to last. So this app keeps the Gmail account's contacts in step with the Workspace ones: Workspace stays
+the place to edit, and Gmail gets a copy that Gemini can use.
+
 ## What it does
 
 - **Preview, then apply.** See every contact that would be added, matched or updated before anything is
@@ -40,55 +53,55 @@ project, no OAuth and no internet permission: Google's own contact sync carries 
 
 ## Building
 
+It is a standard Gradle project, so it builds on Windows, macOS and Linux. So far it has only been built on
+Windows.
+
 **You need**
 
-- Windows with PowerShell (the commands below; the project itself is a standard Gradle build)
-- Android Studio, for its JDK and SDK manager
+- Android Studio, for its JDK and SDK manager (a separate JDK and the command-line SDK tools also work)
 - Android SDK Platform 37.2 and Build-Tools 37.0.0
 - A phone or emulator on Android 16 (API 36) or later
 
-Point Gradle at Android Studio's JDK and at your SDK, adjusting the paths:
+The commands below are for macOS and Linux. **On Windows, type `.\gradlew.bat` instead of `./gradlew`.**
 
-```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-```
+Tell Gradle where the JDK and SDK are. Opening the project in Android Studio once does the SDK part for
+you. Otherwise set `JAVA_HOME` and `ANDROID_HOME`:
 
-```powershell
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-```
+| System | `JAVA_HOME` (Android Studio's JDK) | `ANDROID_HOME` (default) |
+| --- | --- | --- |
+| Windows | `C:\Program Files\Android\Android Studio\jbr` | `%LOCALAPPDATA%\Android\Sdk` |
+| macOS | `/Applications/Android Studio.app/Contents/jbr/Contents/Home` | `~/Library/Android/sdk` |
+| Linux | `<where you unpacked Android Studio>/jbr` | `~/Android/Sdk` |
 
 Build the debug app:
 
-```powershell
-.\gradlew.bat assembleDebug
+```sh
+./gradlew assembleDebug
 ```
 
-Install it on a phone with USB debugging on:
+Install it on a connected phone with USB debugging on:
 
-```powershell
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+```sh
+./gradlew installDebug
 ```
 
 ## Testing
 
-Unit tests run on the PC:
+Unit tests run on your computer:
 
-```powershell
-.\gradlew.bat testDebugUnitTest
+```sh
+./gradlew testDebugUnitTest
 ```
 
 Device tests use invented contacts in two fake accounts:
 
-```powershell
-$env:ANDROID_SERIAL = "emulator-5554"
+```sh
+./gradlew connectedDebugAndroidTest
 ```
 
-```powershell
-.\gradlew.bat connectedDebugAndroidTest
-```
-
-> **Run device tests on an emulator only.** The test run can uninstall the app afterwards, which erases the
-> record of which contacts belong together.
+> **Run device tests on an emulator only**, and unplug your phone first. The test run can uninstall the app
+> afterwards, which erases the record of which contacts belong together. If more than one device is
+> connected, set `ANDROID_SERIAL` to the emulator's name, such as `emulator-5554`.
 
 ## Project layout
 
