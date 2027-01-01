@@ -91,8 +91,9 @@ Contacts unticked by hand are not remembered, so it copies them.
 ### CI and releases
 
 - `ci.yml` builds and runs the unit and emulator tests on pull requests and pushes to `main`.
-- `release.yml` is started by hand with a version. It runs the same checks, signs the APK, tags
-  the commit and publishes a GitHub release. `versionCode` is the workflow's run number plus 1.
+- `release.yml` is started by hand. It runs the same checks, signs the APK, tags the commit and
+  publishes a GitHub release. The version is the year, month and run number (`2027.1.3`), so
+  nothing is typed. `versionCode` is the run number plus 1.
 - Upgrades keep the match list, so every format ever released must stay readable
   (`MatchStoreTest`).
 - Still to do on GitHub: protect `main`, requiring the `build` and `device` checks and no
