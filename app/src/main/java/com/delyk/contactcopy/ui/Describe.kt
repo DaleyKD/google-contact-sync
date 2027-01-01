@@ -60,7 +60,7 @@ fun question(conflict: Change.Conflict): String {
     // The same value under two labels differs only in the label.
     val labelsDiffer = target?.value == source.value
     val original = if (labelsDiffer) source.caption else source.value
-    val gmail = if (labelsDiffer) target?.caption else target?.value
+    val gmail = if (labelsDiffer) target.caption else target?.value
     return "${source.caption}: the original has $original, Gmail has ${gmail ?: "nothing"}"
 }
 

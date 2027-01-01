@@ -146,6 +146,8 @@ internal val ADDRESS_COLUMNS = arrayOf(
     StructuredPostal.REGION, StructuredPostal.POSTCODE, StructuredPostal.COUNTRY,
 )
 
+// Android has retired chat and internet-call fields, but contacts still hold them, so they are still copied.
+@Suppress("DEPRECATION")
 private val KNOWN_MIME_TYPES = setOf(
     StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE,
     Nickname.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE, Website.CONTENT_ITEM_TYPE, Relation.CONTENT_ITEM_TYPE,
@@ -159,6 +161,7 @@ internal fun fingerprint(picture: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(picture).joinToString("") { "%02x".format(it) }
 
 /** The detail one data row holds, or null if it holds none that is copied. [labels] maps group ID to title. */
+@Suppress("DEPRECATION")
 internal fun fieldOf(row: Map<String, String>, labels: Map<String, String>): Field? {
     fun column(name: String) = row[name].orEmpty()
 

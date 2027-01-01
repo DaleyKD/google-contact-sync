@@ -25,10 +25,9 @@ internal fun About() {
     )
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         ListItem(
-            headlineContent = { Text("Google Contact Ferry") },
             supportingContent = { Text(versionLine(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.BUILD_DATE)) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+        ) { Text("Google Contact Ferry") }
     }
     Text(
         "Copies contacts one way. The From account is never changed.\n\n" +
