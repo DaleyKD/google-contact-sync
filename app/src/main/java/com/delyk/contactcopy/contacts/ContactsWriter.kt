@@ -148,6 +148,8 @@ class ContactsWriter(private val resolver: ContentResolver, private val target: 
     }
 
     /** The data row for a detail: the reverse of [fieldOf]. */
+    // Android has retired chat and internet-call fields, but contacts still hold them, so they are still copied.
+    @Suppress("DEPRECATION")
     private fun valuesOf(field: Field, photo: ByteArray?): ContentValues {
         if (field.kind == Kind.LABEL) return membership(labelId(field.value))
 

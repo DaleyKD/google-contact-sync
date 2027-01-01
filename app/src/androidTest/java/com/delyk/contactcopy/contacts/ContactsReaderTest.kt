@@ -138,6 +138,7 @@ class ContactsReaderTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun readsChatHandlesInternetCallAddressesAndCustomFields() {
         fake.add(
             fake.source,

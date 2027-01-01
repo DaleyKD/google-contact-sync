@@ -95,7 +95,6 @@ internal fun Settings(model: CopyViewModel) {
                         choose(model, choosing, account)
                     }.alpha(if (taken) 0.4f else 1f),
                     leadingContent = { Avatar(account.name) },
-                    headlineContent = { Text(account.name) },
                     supportingContent = {
                         val other = if (choosing == "From") "To" else "From"
                         Text(if (taken) "Chosen as $other" else if (account.type == "com.google") "Google" else account.type)
@@ -104,7 +103,7 @@ internal fun Settings(model: CopyViewModel) {
                         { Text("\u2713", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge) }
                     } else null,
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ) { Text(account.name) }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             ListItem(
@@ -115,9 +114,8 @@ internal fun Settings(model: CopyViewModel) {
                             .putExtra(SystemSettings.EXTRA_ACCOUNT_TYPES, arrayOf("com.google")),
                     )
                 },
-                headlineContent = { Text("Add account") },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
+            ) { Text("Add account") }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -149,11 +147,10 @@ private fun NightlySetting(state: ScreenState) {
                 }
                 on = wanted
             },
-            headlineContent = { Text("Copy every night") },
             supportingContent = { Text("While charging and idle") },
             trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        )
+        ) { Text("Copy every night") }
     }
     val notes = listOfNotNull(
         "Adds and updates only. Deletions and decisions wait for you. Contacts you untick by hand are not " +
@@ -178,8 +175,7 @@ private fun AccountLine(title: String, account: AccountRef?, enabled: Boolean, o
     ListItem(
         modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
         overlineContent = { Text(title) },
-        headlineContent = { Text(account?.name ?: "Choose account") },
         trailingContent = { Text("\u25BE") },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    ) { Text(account?.name ?: "Choose account") }
 }
