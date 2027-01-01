@@ -12,6 +12,9 @@ concurrency: release
 
 jobs:
   checks:
+    # The checks only read the code. Only the release job below may write.
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci.yml
 
   release:
