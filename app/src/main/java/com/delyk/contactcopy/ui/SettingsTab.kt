@@ -1,13 +1,17 @@
 package com.delyk.contactcopy.ui
 
+import android.Manifest
 import android.content.Intent
 import android.provider.Settings as SystemSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -15,6 +19,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,8 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.delyk.contactcopy.contacts.AccountRef
+import com.delyk.contactcopy.nightly.lastRun
+import com.delyk.contactcopy.nightly.scheduled
+import com.delyk.contactcopy.nightly.turnOff
+import com.delyk.contactcopy.nightly.turnOn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +73,7 @@ internal fun Settings(model: CopyViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        NightlySetting(state)
     }
 
     if (sheetOpen) {
@@ -109,6 +120,52 @@ internal fun Settings(model: CopyViewModel) {
             Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+@Composable
+private fun NightlySetting(state: ScreenState) {
+    val context = LocalContext.current
+    // Read again when an account changes, because that turns the run off.
+    var on by remember(state.source, state.target) { mutableStateOf(scheduled(context) != null) }
+    var silenced by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { silenced = !it }
+
+    Text(
+        "Nightly copy",
+        Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val enabled = state.source != null && state.target != null
+        ListItem(
+            modifier = Modifier.toggleable(value = on, enabled = enabled, role = Role.Switch) { wanted ->
+                if (wanted) {
+                    turnOn(context)
+                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    turnOff(context)
+                }
+                on = wanted
+            },
+            headlineContent = { Text("Copy every night") },
+            supportingContent = { Text("While charging and idle") },
+            trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        )
+    }
+    val notes = listOfNotNull(
+        "Adds and updates only. Deletions and decisions wait for you. Contacts you untick by hand are not " +
+            "remembered, so this copies them too.",
+        "Notifications are off, so results only show here.".takeIf { silenced },
+        lastRun(context)?.let { "Last run: $it" },
+    )
+    Text(
+        notes.joinToString("\n\n"),
+        Modifier.padding(16.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun choose(model: CopyViewModel, end: String, account: AccountRef) {

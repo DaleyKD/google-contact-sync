@@ -1,6 +1,5 @@
 package com.delyk.contactcopy.ui
 
-import android.accounts.AccountManager
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -11,10 +10,12 @@ import androidx.lifecycle.viewModelScope
 import com.delyk.contactcopy.contacts.AccountRef
 import com.delyk.contactcopy.contacts.ApplyResult
 import com.delyk.contactcopy.contacts.Choices
-import com.delyk.contactcopy.contacts.ContactsReader
 import com.delyk.contactcopy.contacts.Copier
 import com.delyk.contactcopy.contacts.MatchStore
 import com.delyk.contactcopy.contacts.Preview
+import com.delyk.contactcopy.nightly.accountsOnPhone
+import com.delyk.contactcopy.nightly.savedAccount
+import com.delyk.contactcopy.nightly.turnOff
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,12 +44,13 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = application.getSharedPreferences("accounts", Context.MODE_PRIVATE)
 
     fun loadAccounts() = work {
-        // Being allowed to read contacts also lets the app see the accounts that hold them, even empty ones.
-        val google = AccountManager.get(getApplication<Application>()).getAccountsByType("com.google").map { it.name }
-        val accounts = everyAccount(ContactsReader(resolver).accounts(), google)
+        val context = getApplication<Application>()
         // A chosen account need not hold a contact yet.
-        fun saved(key: String) = settings.getString(key, null)?.split('|', limit = 2)?.let { (type, name) -> AccountRef(name, type) }
-        state.copy(accounts = accounts, source = state.source ?: saved("source"), target = state.target ?: saved("target"))
+        state.copy(
+            accounts = accountsOnPhone(context),
+            source = state.source ?: savedAccount(context, "source"),
+            target = state.target ?: savedAccount(context, "target"),
+        )
     }
 
     fun chooseSource(account: AccountRef) = choose("source", account) { it.copy(source = account) }
@@ -83,6 +85,8 @@ class CopyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun choose(key: String, account: AccountRef, update: (ScreenState) -> ScreenState) {
+        // The nightly run must never start copying between accounts the user hasn't previewed.
+        if (savedAccount(getApplication(), key) != account) turnOff(getApplication())
         settings.edit().putString(key, "${account.type}|${account.name}").apply()
         state = update(state).copy(preview = null, choices = Choices(), message = null)
     }

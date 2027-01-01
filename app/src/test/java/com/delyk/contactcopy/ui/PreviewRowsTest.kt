@@ -256,7 +256,7 @@ class PreviewRowsTest {
     fun `Google's extra details show their text, never their codes`() {
         fun extra(vararg columns: String) = describe(Field(Kind.GOOGLE_EXTRA, columns.joinToString("\u001F")))
 
-        assertEquals(Detail("Teacher", "Google extra"), extra("", "", "1", "", "", "", "Teacher"))
+        assertEquals(Detail("Florist", "Google extra"), extra("", "", "1", "", "", "", "Florist"))
         assertEquals(Detail("Included", "Google extra"), extra("", "", "2"))
     }
 

@@ -60,7 +60,10 @@ class Copier(
         preview: Preview,
         choices: Choices = Choices(),
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): ApplyResult {
+        // One writer at a time: the nightly run can start while the app is open.
+    ): ApplyResult = synchronized(WRITING) { write(preview, choices, onProgress) }
+
+    private fun write(preview: Preview, choices: Choices, onProgress: (done: Int, total: Int) -> Unit): ApplyResult {
         val now = preview()
         if (now != preview) return ApplyResult.Stale(now)
 
@@ -227,6 +230,10 @@ class Copier(
         }
         save()
         return ApplyResult.Done
+    }
+
+    private companion object {
+        val WRITING = Any()
     }
 
     /** The stored pair in terms of the IDs the contacts have now. */

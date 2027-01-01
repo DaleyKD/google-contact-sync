@@ -343,7 +343,7 @@ class CopierTest {
         fake.add(
             fake.source,
             StructuredName.CONTENT_ITEM_TYPE to mapOf(StructuredName.GIVEN_NAME to "Ada"),
-            extra to mapOf(Data.DATA3 to "1", Data.DATA7 to "Teacher"),
+            extra to mapOf(Data.DATA3 to "1", Data.DATA7 to "Florist"),
         )
 
         run()
@@ -352,7 +352,7 @@ class CopierTest {
         val row = reader.rows("${Data.RAW_CONTACT_ID}=?", arrayOf("${copy.rawContactId}"))
             .single { it[Data.MIMETYPE] == extra }
         assertEquals("1", row[Data.DATA3])
-        assertEquals("Teacher", row[Data.DATA7])
+        assertEquals("Florist", row[Data.DATA7])
         assertEquals(emptySet<String>(), reader.read(fake.source).single().unsupported)
         assertEquals(emptyList<PlanItem>(), items())
     }

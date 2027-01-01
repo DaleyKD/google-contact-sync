@@ -1,49 +1,40 @@
 # Google Contact Ferry: design
 
-Copies contacts one way, from the delyk.com account to the Gmail account, on the phone.
-Copying, photos and the app screens are built and tested on the emulator. Not yet run on
-the phone. The daily schedule is not built.
+Copies contacts one way, from a Google Workspace account to a Gmail account, on the phone.
+Copying, photos, the app screens and the nightly run are built and tested on the emulator.
+Copying has been used on the phone; the nightly run has not.
 
-## 1. This PC (first check, 2026-12-31)
-
-| Item | Found |
-| --- | --- |
-| OS / CPU / RAM | Windows 11 Pro, Ryzen 5 7600X, 31 GB (7.8 GB free at check time) |
-| Disk free | C: 1,369 GB, D: 759 GB. Well above 50 GB |
-| Virtualization | On in firmware. **Windows Hypervisor Platform is off** and the emulator needs it |
-| Installed | Git 2.56.1, winget. No JDK, Android SDK or Gradle found in the usual places |
-
-## 2. How it works
+## 1. How it works
 
 The app has four tabs along the bottom:
 
 - **Home:** the two accounts, a count of what is waiting, and **Preview changes**.
 - **Changes:** one card per contact, with search, filters and **Apply**.
 - **Decisions:** doubtful matches and values that differ on the two sides.
-- **Settings:** which account to copy from and to.
+- **Settings:** which account to copy from and to, and the nightly run.
 
 **Preview** reads both accounts and changes nothing. **Apply** carries out what is ticked. It
 rechecks first, and if contacts changed in the meantime it shows a new preview. Apply covers
 every ticked contact, including ones hidden by a search or filter.
 
-The app uses only the contacts permissions. It has no internet permission. Google's own
+The app asks for contacts and notification permission. It has no internet permission. Google's own
 contact sync uploads the changes to Gmail.
 
 ### Safety rules
 - Every write goes through one component that rejects anything outside the Gmail account.
-  delyk.com is only ever read.
+  the work account is only ever read.
 - Existing Gmail contacts are changed only if the app created them or you saw the match
   in a preview and applied it.
-- Deletions are unticked by default. If delyk.com returns no contacts, or more than 5 copies
+- Deletions are unticked by default. If the work account returns no contacts, or more than 5 copies
   and over half of them have lost their original (sync off, account removed), deletions are
   blocked.
 - A copy you deleted in Gmail is not recreated unless you tick it.
 
 ### Avoiding duplicates
-- The app keeps a list of which delyk.com contact goes with which Gmail contact, using
+- The app keeps a list of which work contact goes with which Gmail contact, using
   Google's contact ID where it exists.
-- With no entry (first run, reinstall, new phone, contacts merged on delyk.com), it
-  matches on email, phone number and name. This is how your 3 test contacts are found.
+- With no entry (first run, reinstall, new phone, contacts merged on the work account), it
+  matches on email, phone number and name. This is how hand-made copies are found.
 - A clear single match is proposed. Anything ambiguous waits for you and is never
   guessed.
 
@@ -56,14 +47,14 @@ contact sync uploads the changes to Gmail.
 - Custom fields are stored in a Google-specific form and may not survive the trip. The
   one-contact phone test checks them. The preview lists anything that can't be copied.
 - Photos are recompressed when the phone saves them, so the app remembers what it wrote and
-  what that came from. A new photo on delyk.com replaces the copy. A photo you set in Gmail
+  what that came from. A new photo on the work account replaces the copy. A photo you set in Gmail
   stays; if the original's photo then changes, you are shown both and choose.
-- A change on delyk.com replaces the value previously copied.
+- A change on the work account replaces the value previously copied.
 - Values, labels and stars you added in Gmail stay.
-- If you edited a copied value in Gmail and it differs from delyk.com, the preview shows
+- If you edited a copied value in Gmail and it differs from the work account, the preview shows
   it and you choose.
 
-## 3. Code layout
+## 2. Code layout
 
 The same file and folder structure as a new Android Studio project: one `app` module.
 
@@ -71,26 +62,33 @@ The same file and folder structure as a new Android Studio project: one `app` mo
   detection, the preview plan.
 - Elsewhere in `app/src/main`: reading and writing the Contacts Provider, the match list
   (a local file), and a small Jetpack Compose screen.
+- `nightly`: the scheduled run and its notification.
 - `app/src/test`: tests that run on the PC in seconds. Most tests go here.
 - `app/src/androidTest`: tests that run on the emulator.
 
 Each behavior gets a failing test first, then the code.
 
-## 4. Testing
+## 3. Testing
 
 1. Unit tests on the PC (JUnit 6).
 2. Emulator tests with invented contacts. A test-only helper creates two fake accounts,
    one for each side, so no real Google sign-in is needed.
 3. Phone, in stages. The emulator **cannot** show how Google sync or Samsung behaves.
    - You export both accounts from contacts.google.com as a backup.
-   - Preview only. Check the counts and the 3 matches.
+   - Preview only. Check the counts and the matches.
    - Apply one contact. Check it on the web: it is under Contacts, not "Other contacts",
      and relationships and addresses arrived.
    - Apply the rest, then run again. The second preview should be empty.
 
-Later, a daily run (WorkManager) that adds and updates. It never deletes without you.
+### The nightly run
 
-## 5. Versions
+Off until you turn it on. Android's own job scheduler runs it about once a day while the
+phone is charging and idle. It applies what a preview would have ticked: additions, matches
+and updates. It never deletes, recreates, or answers a decision or conflict. It notifies you
+when something new is waiting or a run fails. Changing either account turns it off.
+Contacts unticked by hand are not remembered, so it copies them.
+
+## 4. Versions
 
 | Tool | Version |
 | --- | --- |
@@ -101,7 +99,7 @@ Later, a daily run (WorkManager) that adds and updates. It never deletes without
 | Compose BOM | 2026.12.00 |
 | Compile API | 37.2 (latest; above AGP 9.5's official limit of 37) |
 | Target API | 37 |
-| Minimum API | 36 (Android 16, your Galaxy S22) |
+| Minimum API | 36 (Android 16, the phone it was built for) |
 
 We may lower the minimum to API 29 (Android 10, about 94% of devices as of October 2026) if the app is ever shared. A trial build at API 26 succeeded; it has not been run on an older Android.
 
@@ -109,7 +107,7 @@ We may lower the minimum to API 29 (Android 10, about 94% of devices as of Octob
 Gradle 9.8.1 and AGP 9.4.1). On 2026-12-31 it built, and one unit test and one emulator
 test passed.
 
-## 6. Tools
+## 5. Tools
 
 You install Android Studio (Rabbit 3 Patch 1). It supplies Java, and you use it to get the
 SDK and emulator and to accept the licenses. I build and test from the command line, and
@@ -123,7 +121,7 @@ you can open the same project in Android Studio.
 
 The first build also fetches Gradle 9.9.4 and the libraries. I'll ask before that.
 
-## 7. What you need to do
+## 6. What you need to do
 
 - Before the phone test: turn on USB debugging. Samsung's Auto Blocker may block it, so
   you may need to turn that off for the install and back on afterwards.
